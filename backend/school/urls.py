@@ -3,11 +3,13 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     GradingScaleListView, SchoolClassViewSet, StudentViewSet, SubjectViewSet,
 )
+from .assessment_views import AssessmentViewSet
 
 router = DefaultRouter()
 router.register("classes", SchoolClassViewSet, basename="school-class")
 router.register("learners", StudentViewSet, basename="learner")
 router.register("subjects", SubjectViewSet, basename="subject")
+router.register("assessments", AssessmentViewSet, basename="assessment")
 
 urlpatterns = [
     path("grading-scales/", GradingScaleListView.as_view(), name="grading-scale-list"),
