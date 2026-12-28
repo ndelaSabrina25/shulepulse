@@ -86,13 +86,13 @@ class StudentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Student
         fields = [
-            "id", "admission_number", "first_name", "last_name",
+            "id", "assessment_number", "first_name", "last_name",
             "school_class", "school_class_name", "is_active", "date_admitted",
         ]
 
-    def validate_admission_number(self, value):
+    def validate_assessment_number(self, value):
         value = value.strip()
-        queryset = Student.objects.filter(admission_number__iexact=value)
+        queryset = Student.objects.filter(assessment_number__iexact=value)
         if self.instance:
             queryset = queryset.exclude(pk=self.instance.pk)
         if queryset.exists():
