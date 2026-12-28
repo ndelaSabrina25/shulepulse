@@ -16,7 +16,7 @@ class AssessmentMarksAPITests(APITestCase):
             sections=["PRIMARY", "JUNIOR_SECONDARY", "SENIOR_SECONDARY"],
         )
         self.membership = WorkspaceMembership.objects.create(
-            workspace=self.workspace, user=self.user, role="TEACHER"
+            workspace=self.workspace, user=self.user, role="OWNER"
         )
         self.client.force_authenticate(self.user)
         self.school_class = SchoolClass.objects.create(
@@ -111,12 +111,36 @@ class AssessmentMarksAPITests(APITestCase):
         )
 
     def test_teacher_cannot_create_teacher_accounts(self):
+        User = get_user_model()
+        teacher = User.objects.create_user(username="limited-teacher", password="test-password-123")
+        WorkspaceMembership.objects.create(workspace=self.workspace, user=teacher, role="TEACHER")
+        self.client.force_authenticate(teacher)
         response = self.client.post(
             reverse("workspace-teachers", args=[self.workspace.id]),
             {"username": "new-teacher", "email": "teacher@example.com"},
             format="json",
         )
         self.assertEqual(response.status_code, 403)
+
+    def test_teacher_cannot_create_assessments(self):
+        User = get_user_model()
+        teacher = User.objects.create_user(username="assessment-teacher", password="test-password-123")
+        WorkspaceMembership.objects.create(workspace=self.workspace, user=teacher, role="TEACHER")
+        self.client.force_authenticate(teacher)
+        response = self.client.post(reverse("assessment-list"), {
+            "title": "Teacher-created exam", "school_class": self.school_class.id,
+            "subject": self.subject.id, "grading_scale": self.scale.id,
+            "academic_year": 2026, "term": "TERM_1",
+            "assessment_date": "2026-03-20", "maximum_score": "100",
+        }, format="json")
+        self.assertEqual(response.status_code, 403)
+
+    def test_archiving_learner_preserves_the_database_record(self):
+        response = self.client.delete(reverse("learner-detail", args=[self.student.id]))
+        self.assertEqual(response.status_code, 204)
+        self.student.refresh_from_db()
+        self.assertFalse(self.student.is_active)
+        self.assertEqual(Student.objects.filter(pk=self.student.pk).count(), 1)
 
 
 class EducationSectionsTests(APITestCase):
