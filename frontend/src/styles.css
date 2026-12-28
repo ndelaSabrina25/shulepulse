@@ -124,3 +124,23 @@ footer{display:flex;justify-content:space-between;padding:22px 2px 5px;color:#9a
 .empty-state{padding:50px 18px;text-align:center;font-size:11px;color:#8997a8;line-height:1.7}
 .logout-button{border:0;background:transparent;color:#a9bbd1;padding:7px}.profile{align-items:center}
 @media(max-width:700px){.data-form{grid-template-columns:1fr}.auth-card{padding:25px 20px}.form-actions{flex-wrap:wrap}.connected-tag{font-size:8px}}
+
+
+/* Assessments and marks entry */
+.assessment-section-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.assessment-section-heading h2{margin-bottom:5px}
+.assessment-section-heading p{font-size:10px;color:#8795a8;margin:0;line-height:1.5}
+.assessment-select-row{display:flex;align-items:flex-end;gap:12px;margin:18px 0 14px}
+.assessment-select-row label{display:grid;gap:7px;max-width:560px;flex:1;font-size:11px;font-weight:700;color:#52647c}
+.assessment-select-row select{width:100%;border:1px solid #dfe6ef;border-radius:7px;padding:10px 11px;background:#fff;color:#243951;font-size:12px}
+.assessment-meta{display:flex;gap:10px 20px;flex-wrap:wrap;background:#f5f8fc;border:1px solid #e9eef5;border-radius:8px;padding:12px;margin:14px 0}
+.assessment-meta span{font-size:10px;color:#6d7e93}
+.assessment-meta b{color:#3c506a}
+.marks-table{min-width:690px}
+.mark-input{width:105px;border:1px solid #dfe6ef;border-radius:6px;padding:8px 9px;font-size:11px;color:#243951;outline:none}
+.mark-input:focus{border-color:#4388d5;box-shadow:0 0 0 3px #4388d51a}
+.grade-preview{display:inline-block;min-width:28px;padding:4px 7px;border-radius:5px;background:#edf4ff;color:#316cae;font-size:10px;font-weight:700;text-align:center}
+.marks-footer{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:16px}
+.marks-footer>span{font-size:10px;color:#8795a8}
+.assessment-workspace>.panel{margin-bottom:16px}
+@media(max-width:700px){.assessment-select-row{align-items:stretch;flex-direction:column}.assessment-select-row label{max-width:none}.marks-footer{align-items:flex-start;flex-direction:column}.assessment-section-heading{flex-direction:column}.assessment-meta{gap:9px 13px}}
