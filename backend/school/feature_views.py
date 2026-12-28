@@ -223,9 +223,22 @@ class GuardianView(APIView):
 class TeacherAssignmentsView(APIView):
     permission_classes = [IsAuthenticated]
     def get(self, request):
-        w=get_request_workspace(request); qs=TeacherAssignment.objects.filter(membership__workspace=w).select_related("membership__user","school_class","subject")
-        return Response([{"id":x.id,"teacher_id":x.membership.user_id,"teacher":x.membership.user.username,
-            "class_id":x.school_class_id,"class_name":x.school_class.name,"subject_id":x.subject_id,"subject":x.subject.name} for x in qs])
+        membership = get_request_membership(request)
+        qs = TeacherAssignment.objects.filter(
+            membership__workspace=membership.workspace
+        ).select_related("membership__user", "school_class", "subject")
+        if membership.role == "TEACHER":
+            qs = qs.filter(membership=membership)
+        elif membership.role not in {"OWNER", "ADMIN"}:
+            raise PermissionDenied("Your account cannot view teacher assignments.")
+        return Response([{
+            "id": x.id, "teacher_id": x.membership.user_id,
+            "teacher": x.membership.user.username,
+            "teacher_first_name": x.membership.user.first_name,
+            "teacher_last_name": x.membership.user.last_name,
+            "class_id": x.school_class_id, "class_name": x.school_class.name,
+            "subject_id": x.subject_id, "subject": x.subject.name,
+        } for x in qs])
     def post(self, request):
         m=get_request_membership(request); require_admin(m)
         try:
