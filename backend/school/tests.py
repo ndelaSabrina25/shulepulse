@@ -142,6 +142,26 @@ class AssessmentMarksAPITests(APITestCase):
         self.assertFalse(self.student.is_active)
         self.assertEqual(Student.objects.filter(pk=self.student.pk).count(), 1)
 
+    def test_assigned_class_teacher_can_register_a_learner(self):
+        User = get_user_model()
+        teacher = User.objects.create_user(username="class-teacher", password="test-password-123")
+        membership = WorkspaceMembership.objects.create(workspace=self.workspace, user=teacher, role="TEACHER")
+        TeacherAssignment.objects.create(membership=membership, school_class=self.school_class, subject=self.subject, assigned_by=self.user)
+        self.client.force_authenticate(teacher)
+        response = self.client.post(reverse("learner-list"), {
+            "assessment_number": "SP003", "first_name": "Grace", "last_name": "Achieng",
+            "school_class": self.school_class.id, "date_admitted": "2026-02-01", "is_active": True,
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        learner = Student.objects.get(assessment_number="SP003", workspace=self.workspace)
+        self.assertEqual(learner.school_class_id, self.school_class.id)
+
+    def test_learner_transcript_download_returns_pdf(self):
+        response = self.client.get(reverse("learner-report", args=[self.student.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertTrue(response.content.startswith(b"%PDF"))
+
 
 class EducationSectionsTests(APITestCase):
     def test_class_grade_maps_to_the_correct_section(self):
