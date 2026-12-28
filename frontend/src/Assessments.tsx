@@ -7,7 +7,7 @@ type Subject = { id:number; code:string; name:string; is_active:boolean };
 type Band = { id:number; label:string; minimum_score:string; maximum_score:string; description:string };
 type Scale = { id:number; name:string; scale_type:string; bands:Band[] };
 type Assessment = { id:number; title:string; school_class:number; class_name:string; subject:number; subject_name:string; grading_scale:number; grading_scale_name:string; academic_year:number; term:string; assessment_date:string; maximum_score:string; result_count:number };
-type Result = { id:number; student:number; student_name:string; assessment_number:string; score:string; percentage:string; grade:string|null; grade_description:string|null };
+type Result = { id:number; student:number; student_name:string; assessment_number:string; score:string; percentage:string; grade:string|null; grade_description:string|null };\ntype Submission = { status:"DRAFT"|"SUBMITTED"|"APPROVED"|"REOPENED"; submitted_at:string|null; reviewed_at:string|null; administrator_note:string; marks_count:number };
 
 type Props = { token:string; workspaceId:number; isAdmin:boolean; classes:SchoolClass[]; learners:Learner[]; subjects:Subject[] };
 
@@ -15,7 +15,7 @@ export default function Assessments({token,workspaceId,isAdmin,classes,learners,
  const [assessments,setAssessments]=useState<Assessment[]>([]);
  const [scales,setScales]=useState<Scale[]>([]);
  const [selected,setSelected]=useState("");
- const [results,setResults]=useState<Result[]>([]);
+ const [results,setResults]=useState<Result[]>([]);\n const [submission,setSubmission]=useState<Submission|null>(null);
  const [marks,setMarks]=useState<Record<number,string>>({});
  const [form,setForm]=useState({title:"",school_class:"",subject:"",grading_scale:"",term:"TERM_1",assessment_date:new Date().toISOString().slice(0,10),maximum_score:"100"});
  const [loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -55,6 +55,20 @@ export default function Assessments({token,workspaceId,isAdmin,classes,learners,
   }catch(e){setError(e instanceof Error?e.message:"Could not create assessment.");}
   finally{setSaving(false);}
  }
+ async function submitMarks(){
+  if(!activeAssessment)return;
+  setSaving(true);setError("");setNotice("");
+  try{const status=await api<Submission>("/assessments/"+activeAssessment.id+"/submission/",{method:"POST",body:JSON.stringify({})});setSubmission(status);setNotice("Marks submitted to the school administrator for verification.");}
+  catch(e){setError(e instanceof Error?e.message:"Could not submit marks.");}
+  finally{setSaving(false);}
+ }
+ async function reviewMarks(decision:"APPROVE"|"REOPEN"){
+  if(!activeAssessment)return;
+  setSaving(true);setError("");setNotice("");
+  try{const status=await api<Submission>("/assessments/"+activeAssessment.id+"/review/",{method:"POST",body:JSON.stringify({decision})});setSubmission(status);setNotice(decision==="APPROVE"?"Marks approved.":"Marks reopened for correction.");}
+  catch(e){setError(e instanceof Error?e.message:"Could not update mark status.");}
+  finally{setSaving(false);}
+ }
  async function saveMarks(){
   if(!activeAssessment)return;
   const submitted=Object.entries(marks).filter(([,score])=>score.trim()!=="").map(([student,score])=>({student:Number(student),score:Number(score)}));
@@ -89,8 +103,9 @@ export default function Assessments({token,workspaceId,isAdmin,classes,learners,
   <section className="panel form-panel"><div className="assessment-section-heading"><div><h2>Enter learner marks</h2><p>Select an assessment to load its class list and enter scores.</p></div><span className="connected-tag">{assessments.length} assessments</span></div>
    <div className="assessment-select-row"><label>Select assessment<select value={selected} onChange={e=>void chooseAssessment(e.target.value)}><option value="">Choose an assessment</option>{assessments.map(a=><option key={a.id} value={a.id}>{a.title} · {a.subject_name} · {a.class_name}</option>)}</select></label><button type="button" className="secondary-button" onClick={()=>void loadAssessments()}>Refresh list</button></div>
    {activeAssessment&&<><div className="assessment-meta"><span><b>Class:</b> {activeAssessment.class_name}</span><span><b>Subject:</b> {activeAssessment.subject_name}</span><span><b>Maximum:</b> {activeAssessment.maximum_score}</span><span><b>Scale:</b> {activeAssessment.grading_scale_name}</span></div>
-    <div className="table-scroll"><table className="marks-table"><thead><tr><th>ASSESSMENT NO.</th><th>LEARNER</th><th>MARK / {activeAssessment.maximum_score}</th><th>PERCENTAGE</th><th>GRADE</th></tr></thead><tbody>{classLearners.map(l=>{const raw=marks[l.id]??"";const n=Number(raw);const valid=raw.trim()!==""&&Number.isFinite(n)&&n>=0&&n<=Number(activeAssessment.maximum_score);return <tr key={l.id}><td>{l.assessment_number}</td><td>{l.first_name} {l.last_name}</td><td><input className="mark-input" aria-label={"Mark for "+l.first_name+" "+l.last_name} type="number" min="0" max={activeAssessment.maximum_score} step="0.01" placeholder="—" value={raw} onChange={e=>setMarks(m=>({...m,[l.id]:e.target.value}))}/></td><td>{valid?(n/Number(activeAssessment.maximum_score)*100).toFixed(2)+"%":"—"}</td><td><span className="grade-preview">{previewGrade(raw)}</span></td></tr>})}{!classLearners.length&&<tr><td colSpan={5} className="empty">No active learners are registered in this class.</td></tr>}</tbody></table></div>
-    <div className="marks-footer"><span>{Object.values(marks).filter(v=>v.trim()!=="").length} marks entered · Existing marks are updated when saved.</span><button className="primary-button" onClick={()=>void saveMarks()} disabled={saving||!classLearners.length}>{saving?"Saving marks…":"Save marks & calculate grades"}</button></div>
+    <div className="assessment-meta"><span><b>Marks status:</b> {submission?.status??"DRAFT"}</span>{submission?.submitted_at&&<span><b>Submitted:</b> {new Date(submission.submitted_at).toLocaleString()}</span>}{submission?.administrator_note&&<span><b>Admin note:</b> {submission.administrator_note}</span>}</div>
+    <div className="table-scroll"><table className="marks-table"><thead><tr><th>ASSESSMENT NO.</th><th>LEARNER</th><th>MARK / {activeAssessment.maximum_score}</th><th>PERCENTAGE</th><th>GRADE</th></tr></thead><tbody>{classLearners.map(l=>{const raw=marks[l.id]??"";const n=Number(raw);const valid=raw.trim()!==""&&Number.isFinite(n)&&n>=0&&n<=Number(activeAssessment.maximum_score);return <tr key={l.id}><td>{l.assessment_number}</td><td>{l.first_name} {l.last_name}</td><td><input className="mark-input" aria-label={"Mark for "+l.first_name+" "+l.last_name} type="number" min="0" max={activeAssessment.maximum_score} step="0.01" placeholder="—" value={raw} disabled={!isAdmin&&(submission?.status==="SUBMITTED"||submission?.status==="APPROVED")} onChange={e=>setMarks(m=>({...m,[l.id]:e.target.value}))}/></td><td>{valid?(n/Number(activeAssessment.maximum_score)*100).toFixed(2)+"%":"—"}</td><td><span className="grade-preview">{previewGrade(raw)}</span></td></tr>})}{!classLearners.length&&<tr><td colSpan={5} className="empty">No active learners are registered in this class.</td></tr>}</tbody></table></div>
+    <div className="marks-footer"><span>{Object.values(marks).filter(v=>v.trim()!=="").length} marks entered · Status: {submission?.status??"DRAFT"}</span><div className="form-actions"><button className="secondary-button" onClick={()=>void saveMarks()} disabled={saving||!classLearners.length||(!isAdmin&&(submission?.status==="SUBMITTED"||submission?.status==="APPROVED"))}>{saving?"Saving…":"Save marks"}</button>{!isAdmin&&<button className="primary-button" onClick={()=>void submitMarks()} disabled={saving||!results.length||submission?.status==="SUBMITTED"||submission?.status==="APPROVED"}>Submit for verification</button>}{isAdmin&&submission?.status==="SUBMITTED"&&<button className="primary-button" onClick={()=>void reviewMarks("APPROVE")} disabled={saving}>Approve marks</button>}{isAdmin&&(submission?.status==="SUBMITTED"||submission?.status==="APPROVED")&&<button className="secondary-button" onClick={()=>void reviewMarks("REOPEN")} disabled={saving}>Reopen for correction</button>}</div></div>
     {results.length>0&&<p className="form-hint">Last saved: {results.length} learner result(s). Grades shown above are calculated from the selected grading scale.</p>}
    </>}
   </section>
