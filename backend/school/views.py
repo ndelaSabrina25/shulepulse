@@ -85,7 +85,9 @@ class StudentViewSet(viewsets.ModelViewSet):
         serializer.save()
     def perform_destroy(self, instance):
         self._check_class_permission(instance.school_class)
-        instance.delete()
+        # Preserve learner details and linked academic history by archiving.
+        instance.is_active = False
+        instance.save(update_fields=["is_active"])
 
 
 class SubjectViewSet(viewsets.ModelViewSet):
