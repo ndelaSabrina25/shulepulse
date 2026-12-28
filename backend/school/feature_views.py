@@ -64,6 +64,12 @@ class AnalyticsView(APIView):
         assessments = Assessment.objects.filter(school_class__workspace=workspace)
         if year:
             assessments = assessments.filter(academic_year=year)
+        membership = get_request_membership(request)
+        if membership.role == "TEACHER":
+            allowed = Q(pk__in=[])
+            for assignment in TeacherAssignment.objects.filter(membership=membership):
+                allowed |= Q(school_class=assignment.school_class, subject=assignment.subject)
+            assessments = assessments.filter(allowed)
         results = AssessmentResult.objects.filter(assessment__in=assessments).select_related("assessment__subject", "assessment__school_class", "student")
         by_subject = results.values("assessment__subject__name").annotate(entries=Count("id"), average=Avg("score")).order_by("assessment__subject__name")
         by_class = results.values("assessment__school_class__name").annotate(entries=Count("id"), average=Avg("score")).order_by("assessment__school_class__name")
@@ -107,7 +113,10 @@ class SubStrandsView(APIView):
 class LearnerProgressView(APIView):
     permission_classes = [IsAuthenticated]
     def get(self, request):
-        w=get_request_workspace(request); qs=LearnerProgress.objects.filter(workspace=w).select_related("student","sub_strand","assessment")
+        membership=get_request_membership(request); w=membership.workspace
+        qs=LearnerProgress.objects.filter(workspace=w).select_related("student","sub_strand","assessment")
+        if membership.role == "TEACHER":
+            qs=qs.filter(assessment__school_class__teacher_assignments__membership=membership,assessment__subject__teacher_assignments__membership=membership).distinct()
         if request.query_params.get("student"): qs=qs.filter(student_id=request.query_params["student"])
         return Response([{"id":x.id,"student":x.student_id,"learner":f"{x.student.first_name} {x.student.last_name}",
             "assessment":x.assessment_id,"sub_strand":x.sub_strand_id,"sub_strand_name":x.sub_strand.name,
@@ -122,6 +131,8 @@ class LearnerProgressView(APIView):
             raise ValidationError("Select a learner, assessment and sub-strand belonging to this school.")
         if student.school_class_id != assessment.school_class_id or sub.strand.subject_id != assessment.subject_id:
             raise ValidationError("The learner, assessment and sub-strand must belong to the same class and learning area.")
+        if m.role == "TEACHER" and not TeacherAssignment.objects.filter(membership=m,school_class=assessment.school_class,subject=assessment.subject).exists():
+            raise PermissionDenied("You can only record progress for your assigned classes and learning areas.")
         level=request.data.get("level")
         if level not in {"EE","ME","AE","BE"}: raise ValidationError({"level":"Use EE, ME, AE or BE."})
         obj,_=LearnerProgress.objects.update_or_create(student=student,sub_strand=sub,assessment=assessment,
@@ -132,7 +143,9 @@ class LearnerProgressView(APIView):
 class AttendanceView(APIView):
     permission_classes = [IsAuthenticated]
     def get(self, request):
-        w=get_request_workspace(request); qs=AttendanceRecord.objects.filter(workspace=w).select_related("student","school_class")
+        m=get_request_membership(request); w=m.workspace
+        qs=AttendanceRecord.objects.filter(workspace=w).select_related("student","school_class")
+        if m.role == "TEACHER": qs=qs.filter(school_class__teacher_assignments__membership=m).distinct()
         if request.query_params.get("date"): qs=qs.filter(attendance_date=request.query_params["date"])
         if request.query_params.get("class"): qs=qs.filter(school_class_id=request.query_params["class"])
         return Response([{"id":x.id,"student":x.student_id,"learner":f"{x.student.first_name} {x.student.last_name}",
@@ -145,6 +158,8 @@ class AttendanceView(APIView):
         if not isinstance(entries,list) or not entries: raise ValidationError({"records":"Submit a non-empty list of attendance records."})
         try: school_class=SchoolClass.objects.get(pk=class_id,workspace=w)
         except SchoolClass.DoesNotExist: raise ValidationError({"school_class":"Choose a class in this school."})
+        if m.role == "TEACHER" and not TeacherAssignment.objects.filter(membership=m,school_class=school_class).exists():
+            raise PermissionDenied("You can only mark attendance for your assigned classes.")
         valid={"PRESENT","ABSENT","LATE","EXCUSED"}
         with transaction.atomic():
             saved=[]
@@ -251,6 +266,9 @@ class LearnerReportView(APIView):
         w=get_request_workspace(request)
         try: student=Student.objects.select_related("school_class").get(pk=student_id,workspace=w)
         except Student.DoesNotExist: raise ValidationError("Learner not found in this school.")
+        membership=get_request_membership(request)
+        if membership.role == "TEACHER" and not TeacherAssignment.objects.filter(membership=membership,school_class=student.school_class).exists():
+            raise PermissionDenied("You can only download reports for learners in your assigned classes.")
         results=AssessmentResult.objects.filter(student=student).select_related("assessment__subject","assessment__grading_scale").order_by("assessment__academic_year","assessment__term","assessment__assessment_date")
         response=HttpResponse(content_type="text/csv")
         response["Content-Disposition"]=f'attachment; filename="shulepulse-learner-{student.assessment_number}.csv"'
@@ -315,6 +333,9 @@ class ClassReportView(APIView):
         w=get_request_workspace(request)
         try: school_class=SchoolClass.objects.get(pk=class_id,workspace=w)
         except SchoolClass.DoesNotExist: raise ValidationError("Class not found in this school.")
+        membership=get_request_membership(request)
+        if membership.role == "TEACHER" and not TeacherAssignment.objects.filter(membership=membership,school_class=school_class).exists():
+            raise PermissionDenied("You can only download reports for your assigned classes.")
         response=HttpResponse(content_type="text/csv")
         response["Content-Disposition"]=f'attachment; filename="shulepulse-class-{school_class.id}-report.csv"'
         writer=csv.writer(response)
