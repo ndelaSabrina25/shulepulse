@@ -7,7 +7,8 @@ type Subject = { id:number; code:string; name:string; is_active:boolean };
 type Band = { id:number; label:string; minimum_score:string; maximum_score:string; description:string };
 type Scale = { id:number; name:string; scale_type:string; bands:Band[] };
 type Assessment = { id:number; title:string; school_class:number; class_name:string; subject:number; subject_name:string; grading_scale:number; grading_scale_name:string; academic_year:number; term:string; assessment_date:string; maximum_score:string; result_count:number };
-type Result = { id:number; student:number; student_name:string; assessment_number:string; score:string; percentage:string; grade:string|null; grade_description:string|null };\ntype Submission = { status:"DRAFT"|"SUBMITTED"|"APPROVED"|"REOPENED"; submitted_at:string|null; reviewed_at:string|null; administrator_note:string; marks_count:number };
+type Result = { id:number; student:number; student_name:string; assessment_number:string; score:string; percentage:string; grade:string|null; grade_description:string|null };
+type Submission = { status:"DRAFT"|"SUBMITTED"|"APPROVED"|"REOPENED"; submitted_at:string|null; reviewed_at:string|null; administrator_note:string; marks_count:number };
 
 type Props = { token:string; workspaceId:number; isAdmin:boolean; classes:SchoolClass[]; learners:Learner[]; subjects:Subject[] };
 
@@ -15,7 +16,8 @@ export default function Assessments({token,workspaceId,isAdmin,classes,learners,
  const [assessments,setAssessments]=useState<Assessment[]>([]);
  const [scales,setScales]=useState<Scale[]>([]);
  const [selected,setSelected]=useState("");
- const [results,setResults]=useState<Result[]>([]);\n const [submission,setSubmission]=useState<Submission|null>(null);
+ const [results,setResults]=useState<Result[]>([]);
+ const [submission,setSubmission]=useState<Submission|null>(null);
  const [marks,setMarks]=useState<Record<number,string>>({});
  const [form,setForm]=useState({title:"",school_class:"",subject:"",grading_scale:"",term:"TERM_1",assessment_date:new Date().toISOString().slice(0,10),maximum_score:"100"});
  const [loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
