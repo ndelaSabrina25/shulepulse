@@ -2,7 +2,7 @@ from rest_framework import filters, viewsets
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from .models import GradingScale, SchoolClass, Student, Subject, Workspace, WorkspaceMembership
+from .models import GradingScale, SchoolClass, Student, Subject, SubscriptionPlan, Workspace, WorkspaceMembership
 from .serializers import (
     GradingScaleSerializer, SchoolClassSerializer, StudentSerializer,
     SubjectSerializer, WorkspaceSerializer,
@@ -57,6 +57,9 @@ class SubscriptionPricingView(ListAPIView):
     permission_classes = [AllowAny]
 
     def list(self, request, *args, **kwargs):
+        plans = {plan.code: plan for plan in SubscriptionPlan.objects.filter(is_active=True, billing_interval="MONTHLY", code__in=["school-one-section-monthly", "school-multi-section-monthly"])}
+        one_price = plans.get("school-one-section-monthly")
+        multi_price = plans.get("school-multi-section-monthly")
         return Response({
             "currency": "KES",
             "billing_interval": "MONTHLY",
@@ -66,9 +69,9 @@ class SubscriptionPricingView(ListAPIView):
                 {"code": "SENIOR_SECONDARY", "name": "Senior Secondary", "grades": list(range(10, 13))},
             ],
             "school_pricing": [
-                {"section_count": 1, "monthly_fee_kes": 300},
-                {"section_count": 2, "monthly_fee_kes": 500},
-                {"section_count": 3, "monthly_fee_kes": 500},
+                {"section_count": 1, "monthly_fee_kes": int(one_price.price_kes) if one_price else 300},
+                {"section_count": 2, "monthly_fee_kes": int(multi_price.price_kes) if multi_price else 500},
+                {"section_count": 3, "monthly_fee_kes": int(multi_price.price_kes) if multi_price else 500},
             ],
         })
 
