@@ -162,7 +162,7 @@ class AttendanceView(APIView):
 class GuardianView(APIView):
     permission_classes = [IsAuthenticated]
     def get(self, request):
-        w=get_request_workspace(request)
+        m=get_request_membership(request); require_admin(m); w=m.workspace
         return Response([{"id":g.id,"full_name":g.full_name,"phone_number":g.phone_number,"email":g.email,
             "relationship":g.relationship,"learners":[{"id":l.student_id,"name":f"{l.student.first_name} {l.student.last_name}","assessment_number":l.student.assessment_number} for l in g.learner_links.select_related("student")]}
             for g in Guardian.objects.filter(workspace=w).prefetch_related("learner_links__student")])
@@ -198,7 +198,8 @@ class TeacherAssignmentsView(APIView):
 class FinanceView(APIView):
     permission_classes = [IsAuthenticated]
     def get(self, request):
-        w=get_request_workspace(request); accounts=FeeAccount.objects.filter(workspace=w).select_related("student")
+        m=get_request_membership(request); require_admin(m); w=m.workspace
+        accounts=FeeAccount.objects.filter(workspace=w).select_related("student")
         rows=[]
         for a in accounts:
             sums=a.transactions.aggregate(charges=Sum("amount",filter=Q(kind="CHARGE")),payments=Sum("amount",filter=Q(kind="PAYMENT")),credits=Sum("amount",filter=Q(kind="CREDIT")))
@@ -257,4 +258,69 @@ class LearnerReportView(APIView):
         for r in results:
             pct=(r.score/r.assessment.maximum_score*100) if r.assessment.maximum_score else 0
             writer.writerow([f"{student.first_name} {student.last_name}",student.assessment_number,student.school_class.name,r.assessment.title,r.assessment.subject.name,r.assessment.academic_year,r.assessment.term,r.score,r.assessment.maximum_score,round(float(pct),2)])
+        return response
+
+
+class GuardianInviteView(APIView):
+    permission_classes = [IsAuthenticated]
+    def post(self, request, guardian_id):
+        m=get_request_membership(request); require_admin(m)
+        try: guardian=Guardian.objects.get(pk=guardian_id,workspace=m.workspace)
+        except Guardian.DoesNotExist: raise ValidationError("Guardian not found in this school.")
+        if guardian.user_id: raise ValidationError("This guardian already has a portal account.")
+        username=str(request.data.get("username","")).strip()
+        email=str(request.data.get("email",guardian.email)).strip()
+        if not username: raise ValidationError({"username":"Enter a parent portal username."})
+        from django.contrib.auth import get_user_model
+        from django.utils.crypto import get_random_string
+        User=get_user_model()
+        if User.objects.filter(username__iexact=username).exists(): raise ValidationError({"username":"This username is already in use."})
+        password=get_random_string(18)
+        user=User.objects.create_user(username=username,email=email,password=password)
+        guardian.user=user
+        guardian.email=email
+        guardian.save(update_fields=["user","email"])
+        return Response({"username":username,"temporary_password":password,"message":"Give this password to the guardian securely."},status=201)
+
+
+class CommunicationQueueView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        m=get_request_membership(request); require_admin(m)
+        qs=MessageDelivery.objects.filter(workspace=m.workspace).select_related("guardian")
+        return Response([{"id":x.id,"channel":x.channel,"recipient":x.recipient,"message":x.message,
+            "status":x.status,"failure_reason":x.failure_reason,"created_at":x.created_at} for x in qs])
+    def post(self, request):
+        m=get_request_membership(request); require_admin(m)
+        channel=request.data.get("channel","IN_APP")
+        if channel not in {"SMS","EMAIL","IN_APP"}: raise ValidationError({"channel":"Choose SMS, EMAIL or IN_APP."})
+        guardian_id=request.data.get("guardian")
+        guardians=Guardian.objects.filter(workspace=m.workspace,is_active=True)
+        if guardian_id: guardians=guardians.filter(pk=guardian_id)
+        if not guardians.exists(): raise ValidationError({"guardian":"No matching active guardian was found."})
+        message=str(request.data.get("message","")).strip()
+        if not message: raise ValidationError({"message":"Enter a message."})
+        created=[]
+        for guardian in guardians:
+            recipient=guardian.phone_number if channel=="SMS" else (guardian.email if channel=="EMAIL" else str(guardian.user_id or guardian.id))
+            if not recipient: continue
+            created.append(MessageDelivery.objects.create(workspace=m.workspace,guardian=guardian,channel=channel,
+                recipient=recipient,message=message,created_by=request.user))
+        return Response({"queued":len(created),"delivery":"Queued only; connect an SMS/email provider to send externally."},status=201)
+
+
+class ClassReportView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request, class_id):
+        w=get_request_workspace(request)
+        try: school_class=SchoolClass.objects.get(pk=class_id,workspace=w)
+        except SchoolClass.DoesNotExist: raise ValidationError("Class not found in this school.")
+        response=HttpResponse(content_type="text/csv")
+        response["Content-Disposition"]=f'attachment; filename="shulepulse-class-{school_class.id}-report.csv"'
+        writer=csv.writer(response)
+        writer.writerow(["Assessment number","Learner","Learning area","Assessment","Score","Maximum","Percentage"])
+        results=AssessmentResult.objects.filter(student__school_class=school_class).select_related("student","assessment__subject")
+        for r in results:
+            pct=(r.score/r.assessment.maximum_score*100) if r.assessment.maximum_score else 0
+            writer.writerow([r.student.assessment_number,f"{r.student.first_name} {r.student.last_name}",r.assessment.subject.name,r.assessment.title,r.score,r.assessment.maximum_score,round(float(pct),2)])
         return response
