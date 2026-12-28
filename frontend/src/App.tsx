@@ -7,7 +7,8 @@ const API = (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api").r
 type SchoolClass = { id:number; name:string; grade:number|null; education_section:string|null; academic_year:number; stream:string; learner_count?:number };
 type Learner = { id:number; admission_number:string; first_name:string; last_name:string; school_class:number; school_class_name:string; date_admitted:string; is_active:boolean };
 type Subject = { id:number; code:string; name:string; is_active:boolean };
-type Workspace = { id:number; name:string; workspace_type:string; sections:string[]; monthly_fee_kes:number|null };\ntype Pricing = { school_pricing:{section_count:number;monthly_fee_kes:number}[] };
+type Workspace = { id:number; name:string; workspace_type:string; sections:string[]; monthly_fee_kes:number|null };
+type Pricing = { school_pricing:{section_count:number;monthly_fee_kes:number}[] };
 type Page = "Overview"|"Learners"|"Classes & streams"|"Subjects"|"Assessments & marks";
 
 export default function App() {
