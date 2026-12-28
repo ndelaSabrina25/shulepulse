@@ -4,22 +4,27 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from .models import Assessment, AssessmentResult
+from .models import Assessment, AssessmentResult, Student
 from .assessment_serializers import (
     AssessmentSerializer, AssessmentResultSerializer, BulkMarksItemSerializer,
 )
+from .tenancy import get_request_workspace
 
 
 class AssessmentViewSet(viewsets.ModelViewSet):
     serializer_class = AssessmentSerializer
     permission_classes = [IsAuthenticated]
-    queryset = Assessment.objects.select_related(
-        "school_class", "subject", "grading_scale"
-    ).prefetch_related("results")
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ["title", "school_class__name", "subject__name", "term"]
     ordering_fields = ["assessment_date", "academic_year", "title"]
     ordering = ["-assessment_date", "title"]
+
+    def get_queryset(self):
+        return Assessment.objects.select_related(
+            "school_class", "subject", "grading_scale"
+        ).prefetch_related("results").filter(
+            school_class__workspace=get_request_workspace(self.request)
+        )
 
     @action(detail=True, methods=["get", "post"], url_path="results")
     def results(self, request, pk=None):
@@ -36,10 +41,12 @@ class AssessmentViewSet(viewsets.ModelViewSet):
         student_ids = [item["student"].id for item in serializer.validated_data]
         if len(student_ids) != len(set(student_ids)):
             raise ValidationError({"results": "A learner can appear only once in this submission."})
+        workspace = get_request_workspace(request)
         wrong_class = [
             item["student"].assessment_number
             for item in serializer.validated_data
             if item["student"].school_class_id != assessment.school_class_id
+            or item["student"].workspace_id != workspace.id
         ]
         if wrong_class:
             raise ValidationError({
