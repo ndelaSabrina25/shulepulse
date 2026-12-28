@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from .models import (
-    GradeBand, GradingScale, SchoolClass, Student, Subject,
+    GradeBand, GradingScale, SchoolClass, Student, Subject, Workspace,
 )
 
 
@@ -21,12 +21,35 @@ class GradingScaleSerializer(serializers.ModelSerializer):
         ]
 
 
+class WorkspaceSerializer(serializers.ModelSerializer):
+    monthly_fee_kes = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Workspace
+        fields = ["id", "name", "workspace_type", "sections", "monthly_fee_kes"]
+        read_only_fields = ["id", "name", "workspace_type", "monthly_fee_kes"]
+
+    def get_monthly_fee_kes(self, obj):
+        return obj.monthly_fee_kes
+
+    def validate_sections(self, value):
+        allowed = {"PRIMARY", "JUNIOR_SECONDARY", "SENIOR_SECONDARY"}
+        if not isinstance(value, list) or not value:
+            raise serializers.ValidationError("Select at least one education section.")
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("An education section can only be selected once.")
+        if set(value) - allowed:
+            raise serializers.ValidationError("One or more education sections are invalid.")
+        return value
+
+
 class SchoolClassSerializer(serializers.ModelSerializer):
+    education_section = serializers.CharField(read_only=True)
     learner_count = serializers.IntegerField(source="students.count", read_only=True)
 
     class Meta:
         model = SchoolClass
-        fields = ["id", "name", "academic_year", "stream", "learner_count"]
+        fields = ["id", "name", "grade", "education_section", "academic_year", "stream", "learner_count"]
 
 
 class StudentSerializer(serializers.ModelSerializer):
