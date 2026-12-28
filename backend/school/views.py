@@ -77,7 +77,7 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
     """List member workspaces and allow owners/admins to change selected sections."""
     serializer_class = WorkspaceSerializer
     permission_classes = [IsAuthenticated]
-    http_method_names = ["get", "patch", "head", "options"]
+    http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_queryset(self):
         return Workspace.objects.filter(
