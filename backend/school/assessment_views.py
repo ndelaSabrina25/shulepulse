@@ -36,21 +36,21 @@ class AssessmentViewSet(viewsets.ModelViewSet):
         incoming = request.data.get("results", []) if isinstance(request.data, dict) else request.data
         if not isinstance(incoming, list):
             raise ValidationError({"results": "Submit a list of learner marks."})
-        serializer = BulkMarksItemSerializer(data=incoming, many=True)
+        serializer = BulkMarksItemSerializer(data=incoming, many=True, context={"request": request})
         serializer.is_valid(raise_exception=True)
         student_ids = [item["student"].id for item in serializer.validated_data]
         if len(student_ids) != len(set(student_ids)):
             raise ValidationError({"results": "A learner can appear only once in this submission."})
         workspace = get_request_workspace(request)
         wrong_class = [
-            item["student"].assessment_number
+            item["student"].id
             for item in serializer.validated_data
             if item["student"].school_class_id != assessment.school_class_id
             or item["student"].workspace_id != workspace.id
         ]
         if wrong_class:
             raise ValidationError({
-                "results": "These learners do not belong to the assessment class: " + ", ".join(wrong_class)
+                "results": "Every learner must belong to the assessment class in this school workspace."
             })
         too_high = [
             item["student"].assessment_number
