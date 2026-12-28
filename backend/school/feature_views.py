@@ -326,9 +326,14 @@ class LearnerReportView(APIView):
         ).exists():
             raise PermissionDenied("You can only download reports for learners in your assigned classes.")
 
+        result_queryset = AssessmentResult.objects.filter(student=student)
+        if membership.role == "TEACHER":
+            assigned_subject_ids = TeacherAssignment.objects.filter(
+                membership=membership, school_class=student.school_class
+            ).values_list("subject_id", flat=True)
+            result_queryset = result_queryset.filter(assessment__subject_id__in=assigned_subject_ids)
         results = list(
-            AssessmentResult.objects.filter(student=student)
-            .select_related("assessment__subject", "assessment__grading_scale")
+            result_queryset.select_related("assessment__subject", "assessment__grading_scale")
             .order_by("assessment__academic_year", "assessment__term",
                       "assessment__assessment_date", "assessment__subject__name",
                       "assessment__title")
@@ -517,6 +522,13 @@ class ClassReportView(APIView):
             raise PermissionDenied("You can only download reports for your assigned classes.")
 
         assessments = Assessment.objects.filter(school_class=school_class).select_related("subject")
+        if membership.role == "TEACHER":
+            assigned_subject_ids = TeacherAssignment.objects.filter(
+                membership=membership, school_class=school_class
+            ).values_list("subject_id", flat=True)
+            assessments = assessments.filter(subject_id__in=assigned_subject_ids)
+        elif membership.role not in {"OWNER", "ADMIN"}:
+            raise PermissionDenied("Your account cannot download class broadsheets.")
         year = request.query_params.get("academic_year")
         term = request.query_params.get("term")
         if year:
