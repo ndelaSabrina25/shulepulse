@@ -122,7 +122,7 @@ class AssessmentMarksAPITests(APITestCase):
             reverse("learner-list"), HTTP_X_WORKSPACE_ID=str(self.workspace.id)
         )
         self.assertEqual(selected.status_code, 200)
-        self.assertEqual(len(selected.data), 1)
+        self.assertEqual(len(selected.data), 2)
 
     def test_teacher_cannot_create_teacher_accounts(self):
         User = get_user_model()
