@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework.test import APITestCase
-from .models import GradeBand, GradingScale, SchoolClass, Student, Subject
+from .models import EducationSection, GradeBand, GradingScale, SchoolClass, Student, Subject, Workspace
 
 
 class AssessmentMarksAPITests(APITestCase):
@@ -79,3 +79,53 @@ class AssessmentMarksAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+
+
+class EducationSectionsAndPricingTests(APITestCase):
+    def test_public_pricing_lists_the_three_cbe_sections(self):
+        response = self.client.get(reverse("subscription-pricing"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [(item["code"], item["grades"]) for item in response.data["sections"]],
+            [
+                ("PRIMARY", list(range(1, 7))),
+                ("JUNIOR_SECONDARY", list(range(7, 10))),
+                ("SENIOR_SECONDARY", list(range(10, 13))),
+            ],
+        )
+        self.assertEqual(
+            [item["monthly_fee_kes"] for item in response.data["school_pricing"]],
+            [300, 500, 500],
+        )
+
+    def test_class_grade_maps_to_the_correct_section(self):
+        expected = {
+            1: EducationSection.PRIMARY,
+            6: EducationSection.PRIMARY,
+            7: EducationSection.JUNIOR_SECONDARY,
+            9: EducationSection.JUNIOR_SECONDARY,
+            10: EducationSection.SENIOR_SECONDARY,
+            12: EducationSection.SENIOR_SECONDARY,
+        }
+        for grade, section in expected.items():
+            school_class = SchoolClass(name=f"Grade {grade}", grade=grade, academic_year=2026)
+            self.assertEqual(school_class.education_section, section)
+
+    def test_school_workspace_fee_depends_on_selected_section_count(self):
+        one = Workspace(
+            name="One Section School", slug="one-section-school",
+            workspace_type="SCHOOL", sections=["PRIMARY"],
+        )
+        two = Workspace(
+            name="Two Section School", slug="two-section-school",
+            workspace_type="SCHOOL", sections=["PRIMARY", "JUNIOR_SECONDARY"],
+        )
+        three = Workspace(
+            name="Three Section School", slug="three-section-school",
+            workspace_type="SCHOOL",
+            sections=["PRIMARY", "JUNIOR_SECONDARY", "SENIOR_SECONDARY"],
+        )
+        self.assertEqual(one.monthly_fee_kes, 300)
+        self.assertEqual(two.monthly_fee_kes, 500)
+        self.assertEqual(three.monthly_fee_kes, 500)
