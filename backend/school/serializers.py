@@ -74,6 +74,15 @@ class SchoolClassSerializer(serializers.ModelSerializer):
         model = SchoolClass
         fields = ["id", "name", "grade", "education_section", "academic_year", "stream", "learner_count"]
 
+    def validate(self, attrs):
+        workspace = get_request_workspace(self.context["request"])
+        grade = attrs.get("grade", self.instance.grade if self.instance else None)
+        if grade is not None:
+            section = "PRIMARY" if 1 <= grade <= 6 else "JUNIOR_SECONDARY" if 7 <= grade <= 9 else "SENIOR_SECONDARY"
+            if section not in (workspace.sections or []):
+                raise serializers.ValidationError({"grade": "This school has not enabled the education section for that grade."})
+        return attrs
+
     def create(self, validated_data):
         validated_data["workspace"] = get_request_workspace(self.context["request"])
         return super().create(validated_data)
