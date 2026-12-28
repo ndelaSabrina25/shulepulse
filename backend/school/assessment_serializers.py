@@ -9,6 +9,8 @@ class AssessmentSerializer(serializers.ModelSerializer):
     subject_name = serializers.CharField(source="subject.name", read_only=True)
     grading_scale_name = serializers.CharField(source="grading_scale.name", read_only=True)
     result_count = serializers.IntegerField(source="results.count", read_only=True)
+    submission_status = serializers.SerializerMethodField()
+    submitted_at = serializers.SerializerMethodField()
 
     class Meta:
         model = Assessment
