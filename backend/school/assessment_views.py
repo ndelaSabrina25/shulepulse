@@ -59,6 +59,13 @@ class AssessmentViewSet(viewsets.ModelViewSet):
             return Response(AssessmentResultSerializer(results, many=True).data)
 
         membership = get_request_membership(request)
+        if membership.role not in {"OWNER", "ADMIN", "TEACHER"}:
+            raise PermissionDenied("Your account cannot enter or change learner marks.")
+        if membership.role == "TEACHER" and not TeacherAssignment.objects.filter(
+            membership=membership, school_class=assessment.school_class,
+            subject=assessment.subject
+        ).exists():
+            raise PermissionDenied("You are not assigned to this class and learning area.")
         submission = getattr(assessment, "mark_submission", None)
         if membership.role == "TEACHER" and submission and submission.status in {
             MarkSubmission.Status.SUBMITTED, MarkSubmission.Status.APPROVED
