@@ -232,6 +232,44 @@ class AssessmentMarksAPITests(APITestCase):
         self.assertIn("Mathematics", content.splitlines()[0])
         self.assertIn("SP001", content)
 
+    def test_teacher_broadsheet_only_includes_assigned_learning_areas(self):
+        science = Subject.objects.create(
+            workspace=self.workspace, code="SCI", name="Integrated Science"
+        )
+        from .models import Assessment
+        Assessment.objects.create(
+            title="Science test", school_class=self.school_class, subject=science,
+            grading_scale=self.scale, academic_year=2026, term="TERM_1",
+            assessment_date=date(2026, 3, 21), maximum_score=Decimal("20"),
+        )
+        User = get_user_model()
+        teacher = User.objects.create_user(username="maths-only", password="test-password-123")
+        membership = WorkspaceMembership.objects.create(
+            workspace=self.workspace, user=teacher, role="TEACHER"
+        )
+        TeacherAssignment.objects.create(
+            membership=membership, school_class=self.school_class,
+            subject=self.subject, assigned_by=self.user,
+        )
+        self.client.force_authenticate(teacher)
+        response = self.client.get(reverse("class-report", args=[self.school_class.id]))
+        self.assertEqual(response.status_code, 200)
+        header = response.content.decode("utf-8").splitlines()[0]
+        self.assertIn("Mathematics", header)
+        self.assertNotIn("Integrated Science", header)
+
+    def test_non_staff_member_cannot_enter_marks(self):
+        User = get_user_model()
+        parent = User.objects.create_user(username="school-parent", password="test-password-123")
+        WorkspaceMembership.objects.create(
+            workspace=self.workspace, user=parent, role="PARENT"
+        )
+        self.client.force_authenticate(parent)
+        response = self.client.post(self.results_url, {
+            "results": [{"student": self.student.id, "score": "10"}]
+        }, format="json")
+        self.assertEqual(response.status_code, 403)
+
 
 class EducationSectionsTests(APITestCase):
     def test_class_grade_maps_to_the_correct_section(self):
