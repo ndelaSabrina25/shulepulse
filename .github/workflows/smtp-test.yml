@@ -10,36 +10,51 @@ jobs:
   smtp-test:
     runs-on: ubuntu-latest
     steps:
-      - name: Verify Gmail SMTP and send a test message
-        env:
-          EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
-        run: |
-          python - <<'PY'
-          import os
-          import smtplib
-          from email.message import EmailMessage
+      - uses: actions/checkout@v4
 
-          password = os.environ.get("EMAIL_HOST_PASSWORD", "")
-          if not password:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ShulePulse backend dependencies
+        run: pip install -r requirements.txt
+
+      - name: Send a test email through Django's configured SMTP backend
+        working-directory: backend
+        env:
+          DJANGO_SECRET_KEY: ci-smtp-test-secret
+          DJANGO_DEBUG: "true"
+          DJANGO_EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
+          EMAIL_HOST: smtp.gmail.com
+          EMAIL_PORT: "587"
+          EMAIL_USE_TLS: "true"
+          EMAIL_HOST_USER: ndelaswabrina2@gmail.com
+          EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
+          DEFAULT_FROM_EMAIL: "ShulePulse <ndelaswabrina2@gmail.com>"
+          SHULEPULSE_OWNER_EMAIL: ndelaswabrina2@gmail.com
+          FRONTEND_URL: http://localhost:5173
+        run: |
+          python manage.py shell <<'PY'
+          from django.conf import settings
+          from django.core.mail import send_mail
+
+          if settings.EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend":
+              raise SystemExit("ShulePulse is not configured to use Django SMTP.")
+          if not settings.EMAIL_HOST_PASSWORD:
               raise SystemExit("Missing EMAIL_HOST_PASSWORD repository secret.")
 
-          sender = "ndelaswabrina2@gmail.com"
-          recipient = "ndelaswabrina2@gmail.com"
-          message = EmailMessage()
-          message["Subject"] = "ShulePulse Gmail SMTP test"
-          message["From"] = f"ShulePulse <{sender}>"
-          message["To"] = recipient
-          message.set_content(
-              "Gmail SMTP authentication and delivery test succeeded. "
-              "This is a test message from the ShulePulse GitHub Actions workflow."
+          sent = send_mail(
+              subject="ShulePulse Django SMTP integration test",
+              message=(
+                  "This message was sent using ShulePulse's actual Django email "
+                  "configuration. The SMTP integration is working."
+              ),
+              from_email=settings.DEFAULT_FROM_EMAIL,
+              recipient_list=[settings.SHULEPULSE_OWNER_EMAIL],
+              fail_silently=False,
           )
+          if sent != 1:
+              raise SystemExit("Django did not report the test email as sent.")
 
-          with smtplib.SMTP("smtp.gmail.com", 587, timeout=30) as server:
-              server.ehlo()
-              server.starttls()
-              server.ehlo()
-              server.login(sender, password)
-              server.send_message(message)
-
-          print("SMTP authentication succeeded and the test email was accepted for delivery.")
+          print("SUCCESS: Django's configured SMTP backend accepted the test email.")
           PY
