@@ -73,6 +73,25 @@ class AnalyticsView(APIView):
         results = AssessmentResult.objects.filter(assessment__in=assessments).select_related("assessment__subject", "assessment__school_class", "student")
         by_subject = results.values("assessment__subject__name").annotate(entries=Count("id"), average=Avg("score")).order_by("assessment__subject__name")
         by_class = results.values("assessment__school_class__name").annotate(entries=Count("id"), average=Avg("score")).order_by("assessment__school_class__name")
+        ranked_assessments = []
+        for assessment in assessments.select_related("school_class", "subject").order_by("-assessment_date")[:12]:
+            marks = list(AssessmentResult.objects.filter(assessment=assessment).select_related("student").order_by("-score", "student__last_name"))
+            position = 0
+            previous_score = None
+            entries = []
+            for index, mark in enumerate(marks, start=1):
+                if previous_score is None or mark.score != previous_score:
+                    position = index
+                previous_score = mark.score
+                pct = (mark.score / assessment.maximum_score * 100) if assessment.maximum_score else 0
+                entries.append({"position": position, "learner": f"{mark.student.first_name} {mark.student.last_name}",
+                    "assessment_number": mark.student.assessment_number, "score": str(mark.score),
+                    "percentage": round(float(pct), 2)})
+            ranked_assessments.append({"assessment_id": assessment.id, "assessment": assessment.title,
+                "class": assessment.school_class.name, "learning_area": assessment.subject.name, "rankings": entries})
+        progress = LearnerProgress.objects.filter(workspace=workspace)
+        if year: progress = progress.filter(assessment__academic_year=year)
+        progress_summary = list(progress.values("level").annotate(learners=Count("student", distinct=True)).order_by("level"))
         return Response({
             "academic_year": year or "all",
             "overall": {"learners": Student.objects.filter(workspace=workspace, is_active=True).count(),
@@ -80,6 +99,8 @@ class AnalyticsView(APIView):
                 "average_raw_score": round(float(results.aggregate(v=Avg("score"))["v"] or 0), 2)},
             "by_learning_area": [{"learning_area": x["assessment__subject__name"], "entries": x["entries"], "average_raw_score": round(float(x["average"] or 0),2)} for x in by_subject],
             "by_class": [{"class_name": x["assessment__school_class__name"], "entries": x["entries"], "average_raw_score": round(float(x["average"] or 0),2)} for x in by_class],
+            "cbe_progress_levels": progress_summary,
+            "assessment_rankings": ranked_assessments,
         })
 
 
@@ -254,9 +275,16 @@ class ParentPortalView(APIView):
             student=link.student; w=student.workspace
             results=AssessmentResult.objects.filter(student=student).select_related("assessment","assessment__subject").order_by("-assessment__assessment_date")[:30]
             attendance=AttendanceRecord.objects.filter(student=student)
+            fee_rows=[]
+            for account in FeeAccount.objects.filter(student=student):
+                totals=account.transactions.aggregate(charges=Sum("amount",filter=Q(kind="CHARGE")),payments=Sum("amount",filter=Q(kind="PAYMENT")),credits=Sum("amount",filter=Q(kind="CREDIT")))
+                balance=(totals["charges"] or Decimal("0"))-(totals["payments"] or Decimal("0"))-(totals["credits"] or Decimal("0"))
+                fee_rows.append({"academic_year":account.academic_year,"balance":str(balance)})
+            notices=list(Announcement.objects.filter(workspace=w,published=True).filter(Q(target_section="")|Q(target_section=student.school_class.education_section)).values("id","title","body","published_at")[:10])
             data.append({"learner":{"id":student.id,"name":f"{student.first_name} {student.last_name}","assessment_number":student.assessment_number,"class":student.school_class.name},
                 "assessments":[{"title":r.assessment.title,"learning_area":r.assessment.subject.name,"date":r.assessment.assessment_date,"score":str(r.score),"maximum":str(r.assessment.maximum_score)} for r in results],
-                "attendance":{"marked":attendance.count(),"present":attendance.filter(status="PRESENT").count(),"absent":attendance.filter(status="ABSENT").count()}})
+                "attendance":{"marked":attendance.count(),"present":attendance.filter(status="PRESENT").count(),"absent":attendance.filter(status="ABSENT").count()},
+                "fees":fee_rows,"announcements":notices})
         return Response({"children":data})
 
 
