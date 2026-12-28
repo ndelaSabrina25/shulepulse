@@ -1,35 +1,26 @@
 # ShulePulse
 
-**Smart School Management & Learner Analytics Platform**
+**CBE-first school management and learner assessment platform for Kenyan schools.**
 
-ShulePulse is a school management and learner analytics platform being developed with Kenyan schools in mind. The first release focuses on the web and Android applications for school administrators and teachers, including learner records, assessment results, configurable grading, class ranking and learner performance insights. Subscription and payment features are deferred until a later release.
+ShulePulse is being built for schools offering Primary, Junior Secondary and Senior Secondary education (Grades 1–12). A school can enable one or more sections and manage its records in one school workspace.
 
-## Current grading direction
+## Current scope
 
-ShulePulse is CBE-first for Kenyan Grades 1–12. The active school workflow uses the eight CBE performance levels (EE1, EE2, ME1, ME2, AE1, AE2, BE1 and BE2); traditional A–E grading is disabled in the current product. Older sections below describing selectable A–E grading are historical documentation and should not be used to configure a current school.
+- School self-registration with a separate school workspace and owner account.
+- School classes, streams, learner records and learning areas.
+- Teacher accounts and class/learning-area assignments.
+- Assessment setup by school administrators.
+- Marks entry by assigned teachers, with submission, administrator approval and reopening for corrections.
+- CBE eight-level performance scale: EE1, EE2, ME1, ME2, AE1, AE2, BE1 and BE2.
+- Learner reports and PDF transcript downloads.
+- School-specific access controls and workspace data separation.
+- Registration notifications, administrator welcome emails and password-reset emails through Gmail SMTP.
 
-## Technology
+ShulePulse is free in the current release. Subscription billing and payment processing are not part of the current product. The active grading workflow is CBE-only; legacy grading records are disabled and are not offered as active grading scales.
 
-- **Frontend:** React, TypeScript, Vite, Tailwind CSS and Recharts
-- **Backend:** Python and Django REST Framework
-- **Database:** SQLite for local development; PostgreSQL-ready configuration
-- **Charts:** Recharts
+## CBE performance levels
 
-## Current development status
-
-The dashboard is connected to the authenticated Django API for live class, learner and subject records. Assessment creation, marks entry and automatic grading are also connected. Backend modules include classes, learners, subjects, grading scales, grade bands, assessments and assessment results.
-
-### Configurable grading
-
-Schools can maintain multiple grading scales rather than being forced to use one national or institutional scheme. The available scale types are:
-
-- **CBE eight-level:** EE1, EE2, ME1, ME2, AE1, AE2, BE1 and BE2.
-- **Traditional A–E:** A, A-, B+, B, B-, C+, C, C-, D+, D, D- and E.
-- **Custom:** any school-defined labels and score intervals.
-
-The confirmed CBE eight-level boundaries are:
-
-| Level | Score |
+| Level | Score range |
 |---|---:|
 | EE1 | 90–100 |
 | EE2 | 75–89 |
@@ -40,161 +31,103 @@ The confirmed CBE eight-level boundaries are:
 | BE1 | 11–20 |
 | BE2 | 0–10 |
 
+## Technology
 
-Two A–E scales supplied for this project are automatically created when migrations are run:
+- **Frontend:** React, TypeScript, Vite, Tailwind CSS and Recharts
+- **Backend:** Python, Django and Django REST Framework
+- **Local database:** SQLite
+- **Deployment database:** PostgreSQL-ready configuration
 
-**Science and Mathematics**
+## Run locally on Windows
 
-| Grade | Score |
-|---|---:|
-| A | 75–100 |
-| A- | 70–74 |
-| B+ | 65–69 |
-| B | 60–64 |
-| B- | 55–59 |
-| C+ | 50–54 |
-| C | 45–49 |
-| C- | 40–44 |
-| D+ | 35–39 |
-| D | 30–34 |
-| D- | 25–29 |
-| E | 0–24 |
+Requirements: Python 3.11+ (Python 3.13 is supported) and Node.js 20+.
 
-**Languages**
+### 1. Configure the backend
 
-| Grade | Score |
-|---|---:|
-| A | 80–100 |
-| A- | 75–79 |
-| B+ | 70–74 |
-| B | 65–69 |
-| B- | 60–64 |
-| C+ | 55–59 |
-| C | 50–54 |
-| C- | 45–49 |
-| D+ | 40–44 |
-| D | 35–39 |
-| D- | 30–34 |
-| E | 0–29 |
+From the repository root, create a virtual environment and install dependencies:
 
-When creating an assessment, select the grading scale that applies to that subject. Grade boundaries remain editable in Django Admin. The CBE bands are seeded, with BE2 covering scores from 0–10 inclusive.
-
-Grade bands are checked for invalid ranges and overlapping intervals. Assessment results are stored as raw scores; percentage and grade are calculated against the assessment's maximum score and selected grading scale.
-
-### API
-
-- `GET /api/health/` — service health check
-- `GET /api/grading-scales/` — active grading scales and their configured bands
-- `/api/classes/` — list, create, update and delete classes/streams
-- `/api/learners/` — list, register, update and delete learner records
-- `/api/subjects/` — list, create, update and delete subjects
-
-Learner, class, subject, grading-scale and assessment API endpoints require an authenticated user. Learner records are not exposed publicly. The frontend signs in using a Django staff account and uses the authenticated API for these modules.
-
-### First-release development priorities
-
-1. Learner, class, stream and subject management — connected in the web prototype
-2. Assessment setup and marks entry — connected in the web prototype
-3. Configurable grading scales and automatic grading — connected in the backend and web prototype
-4. Complete workspace isolation and role-based access for administrators and teachers
-5. Ranking, subject performance analysis and CBE learner insights
-6. Downloadable academic reports and data exports
-7. Android application for administrators and teachers using the same backend API
-
-Subscriptions, M-Pesa checkout and payment processing are intentionally out of scope for the first release.
-
-## Run locally
-
-Requirements: Python 3.11+ and Node.js 20+.
-
-### Backend
-
-```bash
-python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
+```powershell
+py -3.13 -m venv backend/venv
+.\backend\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+```
+
+Copy `.env.example` to `.env` in the repository root. Keep `.env` private; it must never be committed to Git.
+
+For local development, the default email backend prints messages in the backend terminal. To test real Gmail delivery, configure the Gmail App Password in the private `.env` file.
+
+### 2. Initialize and run the backend
+
+```powershell
 cd backend
 python manage.py migrate
-python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Open `http://127.0.0.1:8000/admin/` to manage learners, assessments and grading scales. The API is available at `http://127.0.0.1:8000/api/`.
+The backend runs at `http://127.0.0.1:8000/` and its API is at `http://127.0.0.1:8000/api/`.
 
-### Frontend
+### 3. Run the frontend
 
-In a second terminal:
+Open a second terminal at the repository root:
 
-```bash
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
-Open the local Vite address shown in the terminal (normally `http://localhost:5173`).
+Open the Vite address shown in the terminal, normally `http://localhost:5173/`.
 
-## Data protection
+### 4. Create a school account
 
-- Use fictional learner data in demos and tests.
-- Never commit real student personal data, passwords, API keys or database credentials.
-- Before production use, configure a strong secret key, HTTPS, restricted allowed hosts, authentication, backups and school-specific access controls.
-- Confirm each school's grading policy before configuring live grade bands.
+Use the school's registration option in the ShulePulse web application to create the school workspace and its owner account. A Django technical superuser is for backend administration only; it is not the normal school-owner registration process.
 
-## License
+## Email configuration
 
-MIT license to be added with the first public release.
+The platform owner receives new-school registration alerts at the address configured by `SHULEPULSE_OWNER_EMAIL`. School administrators receive their registration confirmation. Password-reset links are sent to the email address associated with the account requesting the reset and expire after the configured `PASSWORD_RESET_TIMEOUT` (one hour by default).
 
+Configure these variables privately in `.env` or the hosting provider's environment settings:
 
-### Connecting the dashboard to the backend
+- `DJANGO_EMAIL_BACKEND`
+- `EMAIL_HOST`
+- `EMAIL_PORT`
+- `EMAIL_USE_TLS`
+- `EMAIL_HOST_USER`
+- `EMAIL_HOST_PASSWORD`
+- `DEFAULT_FROM_EMAIL`
+- `SHULEPULSE_OWNER_EMAIL`
+- `FRONTEND_URL`
 
-The Learners, Classes & streams, Subjects and Overview screens now use the Django REST API. The dashboard uses HTTP Basic Authentication and does not save the password in browser storage.
+For Gmail, use a Google App Password, not the normal Gmail account password. Never paste credentials into source code, commit them to GitHub, or share them in chat.
 
-1. Start the backend and apply migrations:
-   ```bash
-   cd backend
-   python manage.py migrate
-   python manage.py createsuperuser
-   python manage.py runserver
-   ```
-2. Start the frontend in another terminal:
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
-3. Open the Vite address and sign in with the Django username and password created above.
-4. Create classes/streams first, then register learners and add subjects.
+## Tests and build
 
-By default the frontend connects to `http://127.0.0.1:8000/api`. To use another backend URL, create `frontend/.env.local` with:
-```env
-VITE_API_BASE_URL=https://your-backend-domain.example/api
+Backend tests:
+
+```powershell
+cd backend
+python manage.py test
 ```
 
-The backend must allow the frontend's origin in `CORS_ALLOWED_ORIGINS`. Use HTTPS in deployed environments. Do not use a shared administrator account for normal staff access; create individual Django users with appropriate permissions before production deployment.
+Frontend production build:
 
+```powershell
+cd frontend
+npm install
+npm run build
+```
 
-## Assessments and marks entry
+GitHub Actions runs the backend test suite and frontend production build on changes to the main branch. A separate manually triggered workflow tests school registration and password-reset email delivery using the configured Gmail SMTP secret.
 
-The authenticated API and dashboard include assessment creation and learner marks entry.
+## Data protection and backups
 
-- Create an assessment for a class, subject, term and academic year.
-- Select a configured grading scale (CBE Eight-Level, Science and Mathematics A–E, Languages A–E, or another active scale).
-- Set the assessment maximum score; marks are converted to percentages before grade-band matching.
-- Enter marks for active learners in the selected class. Saving again updates existing marks rather than creating duplicate results.
-- The API rejects duplicate learners in one submission, learners from another class, negative scores and scores above the assessment maximum.
-- Assessment result responses include learner name, admission number, score, percentage, grade and grade description.
+- Local SQLite data is stored in `backend/db.sqlite3` and persists across application restarts.
+- Back up the database before replacing project files or applying migrations.
+- Follow [the database backup, migration and recovery guide](docs/DATA_BACKUP_AND_MIGRATIONS.md).
+- The SQLite backup script is `backend/scripts/backup_sqlite.py`; run it from the repository root.
+- Do not commit `.env`, database files, real learner information, passwords or backup files.
+- Production deployment still requires a secure hosting environment, HTTPS, a strong secret key, restricted allowed hosts, managed PostgreSQL, automated backups and tested recovery procedures.
 
-API routes (staff authentication required):
+## Release status
 
-- `GET/POST /api/assessments/`
-- `GET/PATCH/DELETE /api/assessments/{id}/`
-- `GET/POST /api/assessments/{id}/results/`
-- `GET /api/grading-scales/`
-
-The assessment and result database models were included in the initial school migration, so this module adds API and frontend code without a new database migration. Run the normal migration command after pulling the latest repository to ensure the local database is current.
-
-
-## Database backup and migration safety
-
-Before applying migrations to a database containing school records, create and verify a backup. Follow [the database backup, migration and recovery guide](docs/DATA_BACKUP_AND_MIGRATIONS.md). For local SQLite development, run `python backend/scripts/backup_sqlite.py` from the repository root. PostgreSQL deployments must use `pg_dump` and test restores separately.
+The current repository is a tested development release, not yet a deployed public production service. Confirm hosting, production environment variables, database persistence, backups and a production smoke test before onboarding schools with real learner data.
