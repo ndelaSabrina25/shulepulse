@@ -17,13 +17,49 @@ The initial dashboard and Django data foundation are in place. The dashboard cur
 
 ### Configurable grading
 
-Schools can maintain multiple grading scales rather than being forced to use one national or institutional scheme. The initial scale types are:
+Schools can maintain multiple grading scales rather than being forced to use one national or institutional scheme. The available scale types are:
 
 - **CBE eight-level:** EE1, EE2, ME1, ME2, AE1, AE2, BE1 and BE2.
-- **Traditional A–E:** A, B, C, D and E.
+- **Traditional A–E:** A, A-, B+, B, B-, C+, C, C-, D+, D, D- and E.
 - **Custom:** any school-defined labels and score intervals.
 
-Score boundaries are configured by the school in Django Admin. We have deliberately not assumed universal A–E boundaries, or silently assigned the CBE boundary for a score of zero. Each school should confirm its approved grading policy before entering grade bands.
+Two A–E scales supplied for this project are automatically created when migrations are run:
+
+**Science and Mathematics**
+
+| Grade | Score |
+|---|---:|
+| A | 75–100 |
+| A- | 70–74 |
+| B+ | 65–69 |
+| B | 60–64 |
+| B- | 55–59 |
+| C+ | 50–54 |
+| C | 45–49 |
+| C- | 40–44 |
+| D+ | 35–39 |
+| D | 30–34 |
+| D- | 25–29 |
+| E | 0–24 |
+
+**Languages**
+
+| Grade | Score |
+|---|---:|
+| A | 80–100 |
+| A- | 75–79 |
+| B+ | 70–74 |
+| B | 65–69 |
+| B- | 60–64 |
+| C+ | 55–59 |
+| C | 50–54 |
+| C- | 45–49 |
+| D+ | 40–44 |
+| D | 35–39 |
+| D- | 30–34 |
+| E | 0–29 |
+
+When creating an assessment, select the grading scale that applies to that subject. Grade boundaries remain editable in Django Admin. The CBE bands have not yet been seeded because the treatment of a score of zero still needs confirmation.
 
 Grade bands are checked for invalid ranges and overlapping intervals. Assessment results are stored as raw scores; percentage and grade are calculated against the assessment's maximum score and selected grading scale.
 
@@ -59,7 +95,7 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Open `http://127.0.0.1:8000/admin/` to create grading scales and configure their grade bands. The API is available at `http://127.0.0.1:8000/api/`.
+Open `http://127.0.0.1:8000/admin/` to manage learners, assessments and grading scales. The API is available at `http://127.0.0.1:8000/api/`.
 
 ### Frontend
 
