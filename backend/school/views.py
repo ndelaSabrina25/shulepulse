@@ -10,12 +10,14 @@ from .serializers import (
 
 
 class GradingScaleListView(ListAPIView):
-    """List active grading scales and their configured score bands."""
+    """Expose the CBE eight-level scale for new assessments."""
     serializer_class = GradingScaleSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return GradingScale.objects.filter(is_active=True).prefetch_related("bands")
+        return GradingScale.objects.filter(
+            is_active=True, scale_type=GradingScale.ScaleType.CBE
+        ).prefetch_related("bands")
 
 
 class SchoolClassViewSet(viewsets.ModelViewSet):
@@ -51,9 +53,8 @@ class SubjectViewSet(viewsets.ModelViewSet):
     ordering = ["name"]
 
 
-
 class SubscriptionPricingView(ListAPIView):
-    """Public catalogue of education sections and school monthly pricing."""
+    """Legacy public pricing endpoint retained for backward compatibility."""
     permission_classes = [AllowAny]
 
     def list(self, request, *args, **kwargs):
