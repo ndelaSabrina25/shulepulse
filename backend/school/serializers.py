@@ -1,6 +1,9 @@
+from django.db import transaction
+from django.utils.text import slugify
+from uuid import uuid4
 from rest_framework import serializers
 from .models import (
-    GradeBand, GradingScale, SchoolClass, Student, Subject, Workspace,
+    GradeBand, GradingScale, SchoolClass, Student, Subject, Workspace, WorkspaceMembership,
 )
 
 
@@ -27,10 +30,35 @@ class WorkspaceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Workspace
         fields = ["id", "name", "workspace_type", "sections", "monthly_fee_kes"]
-        read_only_fields = ["id", "name", "workspace_type", "monthly_fee_kes"]
+        read_only_fields = ["id", "workspace_type", "monthly_fee_kes"]
 
     def get_monthly_fee_kes(self, obj):
         return obj.monthly_fee_kes
+
+    def create(self, validated_data):
+        request = self.context["request"]
+        name = validated_data["name"].strip()
+        base_slug = slugify(name)[:170] or "school"
+        slug = f"{base_slug}-{uuid4().hex[:8]}"
+        with transaction.atomic():
+            workspace = Workspace.objects.create(
+                name=name,
+                slug=slug,
+                workspace_type=Workspace.WorkspaceType.SCHOOL,
+                sections=validated_data["sections"],
+            )
+            WorkspaceMembership.objects.create(
+                workspace=workspace,
+                user=request.user,
+                role=WorkspaceMembership.Role.OWNER,
+            )
+        return workspace
+
+    def validate_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Enter the school name.")
+        return value
 
     def validate_sections(self, value):
         allowed = {"PRIMARY", "JUNIOR_SECONDARY", "SENIOR_SECONDARY"}
