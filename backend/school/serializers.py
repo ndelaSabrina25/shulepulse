@@ -30,7 +30,7 @@ class SchoolClassSerializer(serializers.ModelSerializer):
 
 
 class StudentSerializer(serializers.ModelSerializer):
-    school_class_name = serializers.CharField(source="school_class.__str__", read_only=True)
+    school_class_name = serializers.StringRelatedField(source="school_class", read_only=True)
 
     class Meta:
         model = Student
