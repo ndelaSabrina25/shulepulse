@@ -74,5 +74,13 @@ class AssessmentResultSerializer(serializers.ModelSerializer):
 
 
 class BulkMarksItemSerializer(serializers.Serializer):
-    student = serializers.PrimaryKeyRelatedField(queryset=Student.objects.filter(is_active=True))
+    student = serializers.PrimaryKeyRelatedField(queryset=Student.objects.none())
     score = serializers.DecimalField(max_digits=7, decimal_places=2, min_value=0)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        request = self.context.get("request")
+        if request:
+            self.fields["student"].queryset = Student.objects.filter(
+                workspace=get_request_workspace(request), is_active=True
+            )
