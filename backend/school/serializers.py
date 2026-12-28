@@ -23,15 +23,21 @@ class GradingScaleSerializer(serializers.ModelSerializer):
 
 
 class WorkspaceSerializer(serializers.ModelSerializer):
-    monthly_fee_kes = serializers.SerializerMethodField()
+    role = serializers.SerializerMethodField()
 
     class Meta:
         model = Workspace
-        fields = ["id", "name", "workspace_type", "sections", "monthly_fee_kes"]
-        read_only_fields = ["id", "workspace_type", "monthly_fee_kes"]
+        fields = ["id", "name", "workspace_type", "sections", "role"]
+        read_only_fields = ["id", "workspace_type", "role"]
 
-    def get_monthly_fee_kes(self, obj):
-        return obj.monthly_fee_kes
+    def get_role(self, obj):
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return None
+        membership = WorkspaceMembership.objects.filter(
+            workspace=obj, user=request.user, is_active=True
+        ).first()
+        return membership.role if membership else None
 
     def create(self, validated_data):
         request = self.context["request"]
