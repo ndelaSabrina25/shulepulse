@@ -67,8 +67,8 @@ class AssessmentViewSet(viewsets.ModelViewSet):
         ).exists():
             raise PermissionDenied("You are not assigned to this class and learning area.")
         submission = getattr(assessment, "mark_submission", None)
-        if membership.role == "TEACHER" and submission and submission.status == MarkSubmission.Status.APPROVED:
-            raise PermissionDenied("These marks have been approved. Ask an administrator to reopen them before making changes.")
+        if submission and submission.status == MarkSubmission.Status.APPROVED:
+            raise PermissionDenied("These marks have been approved. An administrator must reopen them before anyone can make changes.")
 
         incoming = request.data.get("results", []) if isinstance(request.data, dict) else request.data
         if not isinstance(incoming, list):
