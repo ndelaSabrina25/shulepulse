@@ -1,10 +1,14 @@
 from django.contrib import admin
-from .models import SchoolClass, Student
+from .models import (
+    Assessment, AssessmentResult, GradeBand, GradingScale,
+    SchoolClass, Student, Subject,
+)
 
 
 @admin.register(SchoolClass)
 class SchoolClassAdmin(admin.ModelAdmin):
-    list_display = ("name", "academic_year", "stream")
+    list_display = ("name", "stream", "academic_year")
+    list_filter = ("academic_year",)
     search_fields = ("name", "stream")
 
 
@@ -13,3 +17,47 @@ class StudentAdmin(admin.ModelAdmin):
     list_display = ("admission_number", "first_name", "last_name", "school_class", "is_active")
     list_filter = ("school_class", "is_active")
     search_fields = ("admission_number", "first_name", "last_name")
+
+
+@admin.register(Subject)
+class SubjectAdmin(admin.ModelAdmin):
+    list_display = ("code", "name", "is_active")
+    list_filter = ("is_active",)
+    search_fields = ("code", "name")
+
+
+class GradeBandInline(admin.TabularInline):
+    model = GradeBand
+    extra = 0
+
+
+@admin.register(GradingScale)
+class GradingScaleAdmin(admin.ModelAdmin):
+    list_display = ("name", "scale_type", "minimum_score", "maximum_score", "is_active")
+    list_filter = ("scale_type", "is_active")
+    inlines = [GradeBandInline]
+
+
+@admin.register(GradeBand)
+class GradeBandAdmin(admin.ModelAdmin):
+    list_display = ("grading_scale", "label", "minimum_score", "maximum_score", "points")
+    list_filter = ("grading_scale",)
+
+
+class AssessmentResultInline(admin.TabularInline):
+    model = AssessmentResult
+    extra = 0
+
+
+@admin.register(Assessment)
+class AssessmentAdmin(admin.ModelAdmin):
+    list_display = ("title", "school_class", "subject", "academic_year", "term", "assessment_date")
+    list_filter = ("academic_year", "term", "school_class", "subject")
+    inlines = [AssessmentResultInline]
+
+
+@admin.register(AssessmentResult)
+class AssessmentResultAdmin(admin.ModelAdmin):
+    list_display = ("student", "assessment", "score")
+    list_filter = ("assessment__academic_year", "assessment__term", "assessment__subject")
+    search_fields = ("student__admission_number", "student__first_name", "student__last_name")
