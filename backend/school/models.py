@@ -5,6 +5,15 @@ from django.db import models
 from django.db.models import Q
 
 
+class EducationSection(models.TextChoices):
+    PRIMARY = "PRIMARY", "Primary"
+    JUNIOR_SECONDARY = "JUNIOR_SECONDARY", "Junior Secondary"
+    SENIOR_SECONDARY = "SENIOR_SECONDARY", "Senior Secondary"
+
+
+GRADE_CHOICES = [(grade, f"Grade {grade}") for grade in range(1, 13)]
+
+
 class Workspace(models.Model):
     """A tenant boundary: either a school account or an independent teacher."""
     class WorkspaceType(models.TextChoices):
@@ -16,12 +25,31 @@ class Workspace(models.Model):
     workspace_type = models.CharField(max_length=10, choices=WorkspaceType.choices)
     email = models.EmailField(blank=True)
     phone_number = models.CharField(max_length=30, blank=True)
+    sections = models.JSONField(default=list, blank=True)
     country = models.CharField(max_length=2, default="KE")
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["name"]
+
+    def clean(self):
+        super().clean()
+        allowed = {choice.value for choice in EducationSection}
+        invalid = set(self.sections or []) - allowed
+        if invalid:
+            raise ValidationError({"sections": f"Unsupported education sections: {', '.join(sorted(invalid))}"})
+        if self.workspace_type == self.WorkspaceType.SCHOOL and not self.sections:
+            raise ValidationError({"sections": "Select at least one education section for a school."})
+        if self.workspace_type == self.WorkspaceType.TEACHER and self.sections:
+            raise ValidationError({"sections": "Individual teacher workspaces do not select school sections."})
+
+    @property
+    def monthly_fee_kes(self):
+        if self.workspace_type != self.WorkspaceType.SCHOOL:
+            return None
+        count = len(set(self.sections or []))
+        return 0 if count == 0 else (300 if count == 1 else 500)
 
     def __str__(self):
         return self.name
@@ -115,6 +143,7 @@ class Subscription(models.Model):
 
 class SchoolClass(models.Model):
     name = models.CharField(max_length=80)
+    grade = models.PositiveSmallIntegerField(choices=GRADE_CHOICES, null=True, blank=True)
     academic_year = models.PositiveSmallIntegerField()
     stream = models.CharField(max_length=30, blank=True)
 
@@ -127,6 +156,18 @@ class SchoolClass(models.Model):
             )
         ]
         verbose_name_plural = "classes"
+
+    @property
+    def education_section(self):
+        if self.grade is None:
+            return None
+        if 1 <= self.grade <= 6:
+            return EducationSection.PRIMARY
+        if 7 <= self.grade <= 9:
+            return EducationSection.JUNIOR_SECONDARY
+        if 10 <= self.grade <= 12:
+            return EducationSection.SENIOR_SECONDARY
+        return None
 
     def __str__(self):
         suffix = f" {self.stream}" if self.stream else ""
