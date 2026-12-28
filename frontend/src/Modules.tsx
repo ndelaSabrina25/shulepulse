@@ -86,7 +86,7 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
  async function downloadReport(){
   if(!reportLearner){setError("Choose a learner first.");return;}
   setError("");
-  try{const res=await fetch(API+"/reports/learners/"+reportLearner+"/",{headers:{Authorization:"Basic "+token}});
+  try{const res=await fetch(API+"/reports/learners/"+reportLearner+"/",{headers:{Authorization:"Basic "+token,"X-Workspace-ID":String(workspaceId||"")}});
    if(!res.ok)throw new Error("Could not generate learner report ("+res.status+").");
    const blob=await res.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="shulepulse-learner-transcript.pdf";a.click();URL.revokeObjectURL(url);
   }catch(e){setError(e instanceof Error?e.message:"Report download failed.");}
