@@ -1,6 +1,6 @@
 """Reusable grading calculations for assessments."""
 from decimal import Decimal, InvalidOperation
-from .models import GradeBand, GradingScale
+from ..models import GradeBand, GradingScale
 
 
 def grade_percentage(score, maximum_score, grading_scale):
