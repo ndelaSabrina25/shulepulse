@@ -28,8 +28,18 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
  async function load(){
   const endpoint=endpoints[page];if(!endpoint)return;
   setLoading(true);setError("");
-  try{const data=await api<unknown>(endpoint);setRows(Array.isArray(data)?data:(data&&typeof data==="object"?Object.entries(data as Row).map(([key,value])=>({metric:key,value})):[]));}
-  catch(e){setError(e instanceof Error?e.message:"Could not load module data.");}
+  try{
+   if(page==="Communication"){
+    const [announcements,queue]=await Promise.all([api<Row[]>("/announcements/"),api<Row[]>("/communications/queue/")]);
+    setRows([...announcements.map(x=>({...x,record_type:"Announcement"})),...queue.map(x=>({...x,record_type:"Message"}))]);
+   }else if(page==="Parent Portal"){
+    const data=await api<{children:Row[]}>("/parent-portal/");
+    setRows(data.children.map(child=>({...((child.learner||{}) as Row),assessment_count:Array.isArray(child.assessments)?child.assessments.length:0,attendance:child.attendance,fees:child.fees,announcements:child.announcements})));
+   }else{
+    const data=await api<unknown>(endpoint);
+    setRows(Array.isArray(data)?data:(data&&typeof data==="object"?Object.entries(data as Row).map(([key,value])=>({metric:key,value})):[]));
+   }
+  }catch(e){setError(e instanceof Error?e.message:"Could not load module data.");}
   finally{setLoading(false);}
  }
  useEffect(()=>{void load();},[page,token]);
@@ -82,7 +92,7 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
   }catch(e){setError(e instanceof Error?e.message:"Report download failed.");}
  }
  const label=(key:string)=>key.replace(/_/g," ");
- const renderRows=()=>rows.length?<div className="table-scroll"><table><thead><tr>{Object.keys(rows[0]).map(k=><th key={k}>{label(k)}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={String(row.id??i)}>{Object.keys(rows[0]).map(k=><td key={k}>{typeof row[k]==="object"?JSON.stringify(row[k]):String(row[k]??"—")}</td>)}</tr>)}</tbody></table></div>:<p className="empty">{loading?"Loading…":"No records available yet."}</p>;
+ const renderRows=()=>rows.length?<div className="table-scroll"><table><thead><tr>{Array.from(new Set(rows.flatMap(row=>Object.keys(row)))).map(k=><th key={k}>{label(k)}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={String(row.id??i)}>{Array.from(new Set(rows.flatMap(item=>Object.keys(item)))).map(k=><td key={k}>{typeof row[k]==="object"?JSON.stringify(row[k]):String(row[k]??"—")}</td>)}</tr>)}</tbody></table></div>:<p className="empty">{loading?"Loading…":"No records available yet."}</p>;
  return <div className="assessment-workspace">
   {error&&<div className="error-message api-message">{error}</div>}{notice&&<div className="success-message">{notice}</div>}
   {page==="Analytics"&&<section className="panel"><div className="panel-heading"><h2>School performance analytics</h2><button className="secondary-button" onClick={()=>void load()}>Refresh</button></div><p className="form-hint">School-wide results grouped by learning area and class. Raw score averages are descriptive and should be compared within the same assessment scale.</p>{renderRows()}</section>}
