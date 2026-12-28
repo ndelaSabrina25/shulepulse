@@ -4,6 +4,10 @@
 
 ShulePulse is a school management and learner analytics platform being developed with Kenyan schools in mind. The first release focuses on the web and Android applications for school administrators and teachers, including learner records, assessment results, configurable grading, class ranking and learner performance insights. Subscription and payment features are deferred until a later release.
 
+## Current grading direction
+
+ShulePulse is CBE-first for Kenyan Grades 1–12. The active school workflow uses the eight CBE performance levels (EE1, EE2, ME1, ME2, AE1, AE2, BE1 and BE2); traditional A–E grading is disabled in the current product. Older sections below describing selectable A–E grading are historical documentation and should not be used to configure a current school.
+
 ## Technology
 
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS and Recharts
@@ -189,3 +193,8 @@ API routes (staff authentication required):
 - `GET /api/grading-scales/`
 
 The assessment and result database models were included in the initial school migration, so this module adds API and frontend code without a new database migration. Run the normal migration command after pulling the latest repository to ensure the local database is current.
+
+
+## Database backup and migration safety
+
+Before applying migrations to a database containing school records, create and verify a backup. Follow [the database backup, migration and recovery guide](docs/DATA_BACKUP_AND_MIGRATIONS.md). For local SQLite development, run `python backend/scripts/backup_sqlite.py` from the repository root. PostgreSQL deployments must use `pg_dump` and test restores separately.
