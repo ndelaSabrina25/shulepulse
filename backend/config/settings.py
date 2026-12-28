@@ -1,10 +1,12 @@
 """Django settings for ShulePulse."""
 import os
 from pathlib import Path
+from dotenv import load_dotenv
 
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR.parent / ".env")
 
 
 def env_bool(name: str, default: bool) -> bool:
@@ -129,6 +131,6 @@ EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "ShulePulse <no-reply@localhost>")
-SHULEPULSE_OWNER_EMAIL = os.getenv("SHULEPULSE_OWNER_EMAIL", "").strip()
+SHULEPULSE_OWNER_EMAIL = os.getenv("SHULEPULSE_OWNER_EMAIL", "ndelaswabrina2@gmail.com").strip()
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
 PASSWORD_RESET_TIMEOUT = int(os.getenv("PASSWORD_RESET_TIMEOUT", "3600"))
