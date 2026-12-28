@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework.test import APITestCase
-from .models import EducationSection, GradeBand, GradingScale, SchoolClass, Student, Subject, Workspace
+from .models import EducationSection, GradeBand, GradingScale, SchoolClass, Student, Subject, Workspace, WorkspaceMembership
 
 
 class AssessmentMarksAPITests(APITestCase):
@@ -129,3 +129,26 @@ class EducationSectionsAndPricingTests(APITestCase):
         self.assertEqual(one.monthly_fee_kes, 300)
         self.assertEqual(two.monthly_fee_kes, 500)
         self.assertEqual(three.monthly_fee_kes, 500)
+
+    def test_owner_can_create_workspace_and_select_two_sections(self):
+        user = get_user_model().objects.create_user(
+            username="school-owner", password="test-password-123"
+        )
+        self.client.force_authenticate(user)
+        response = self.client.post(
+            reverse("workspace-list"),
+            {
+                "name": "Sample School",
+                "sections": ["PRIMARY", "JUNIOR_SECONDARY"],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["monthly_fee_kes"], 500)
+        workspace = Workspace.objects.get(name="Sample School")
+        self.assertEqual(workspace.sections, ["PRIMARY", "JUNIOR_SECONDARY"])
+        self.assertTrue(
+            WorkspaceMembership.objects.filter(
+                workspace=workspace, user=user, role="OWNER"
+            ).exists()
+        )
