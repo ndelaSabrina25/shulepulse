@@ -5,6 +5,7 @@ from rest_framework import serializers
 from .models import (
     GradeBand, GradingScale, SchoolClass, Student, Subject, Workspace, WorkspaceMembership,
 )
+from .tenancy import get_request_workspace
 
 
 class GradeBandSerializer(serializers.ModelSerializer):
@@ -77,7 +78,8 @@ class StudentSerializer(serializers.ModelSerializer):
 
     def validate_assessment_number(self, value):
         value = value.strip()
-        queryset = Student.objects.filter(assessment_number__iexact=value)
+        workspace = get_request_workspace(self.context["request"])
+        queryset = Student.objects.filter(workspace=workspace, assessment_number__iexact=value)
         if self.instance:
             queryset = queryset.exclude(pk=self.instance.pk)
         if queryset.exists():
@@ -88,6 +90,10 @@ class StudentSerializer(serializers.ModelSerializer):
         school_class = attrs.get("school_class", self.instance.school_class if self.instance else None)
         if school_class is None:
             raise serializers.ValidationError({"school_class": "Select a class for this learner."})
+        workspace = get_request_workspace(self.context["request"])
+        if school_class.workspace_id != workspace.id:
+            raise serializers.ValidationError({"school_class": "Select a class belonging to your active school workspace."})
+        attrs["workspace"] = workspace
         return attrs
 
 
@@ -95,3 +101,25 @@ class SubjectSerializer(serializers.ModelSerializer):
     class Meta:
         model = Subject
         fields = ["id", "code", "name", "is_active"]
+
+    def validate_code(self, value):
+        workspace = get_request_workspace(self.context["request"])
+        queryset = Subject.objects.filter(workspace=workspace, code__iexact=value.strip())
+        if self.instance:
+            queryset = queryset.exclude(pk=self.instance.pk)
+        if queryset.exists():
+            raise serializers.ValidationError("This subject code is already in use in this school.")
+        return value.strip()
+
+    def validate_name(self, value):
+        workspace = get_request_workspace(self.context["request"])
+        queryset = Subject.objects.filter(workspace=workspace, name__iexact=value.strip())
+        if self.instance:
+            queryset = queryset.exclude(pk=self.instance.pk)
+        if queryset.exists():
+            raise serializers.ValidationError("This subject already exists in this school.")
+        return value.strip()
+
+    def create(self, validated_data):
+        validated_data["workspace"] = get_request_workspace(self.context["request"])
+        return super().create(validated_data)
