@@ -35,7 +35,7 @@ class AssessmentSerializer(serializers.ModelSerializer):
 
 class AssessmentResultSerializer(serializers.ModelSerializer):
     student_name = serializers.SerializerMethodField()
-    admission_number = serializers.CharField(source="student.admission_number", read_only=True)
+    assessment_number = serializers.CharField(source="student.assessment_number", read_only=True)
     percentage = serializers.SerializerMethodField()
     grade = serializers.SerializerMethodField()
     grade_description = serializers.SerializerMethodField()
@@ -43,10 +43,10 @@ class AssessmentResultSerializer(serializers.ModelSerializer):
     class Meta:
         model = AssessmentResult
         fields = [
-            "id", "student", "student_name", "admission_number", "score",
+            "id", "student", "student_name", "assessment_number", "score",
             "percentage", "grade", "grade_description",
         ]
-        read_only_fields = ["id", "student_name", "admission_number", "percentage", "grade", "grade_description"]
+        read_only_fields = ["id", "student_name", "assessment_number", "percentage", "grade", "grade_description"]
 
     def get_student_name(self, obj):
         return f"{obj.student.first_name} {obj.student.last_name}"
