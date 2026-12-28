@@ -1,10 +1,16 @@
 import csv
 from datetime import date
 from decimal import Decimal
+from io import BytesIO
 from django.db import transaction
 from django.db.models import Count, Avg, Sum, Q
 from django.http import HttpResponse
 from django.utils import timezone
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -16,6 +22,7 @@ from .extended_models import (
     Announcement, MessageDelivery,
 )
 from .tenancy import get_request_membership, get_request_workspace
+from .services.grading import grade_percentage
 
 
 def require_admin(membership):
@@ -292,18 +299,41 @@ class LearnerReportView(APIView):
     permission_classes = [IsAuthenticated]
     def get(self, request, student_id):
         w=get_request_workspace(request)
-        try: student=Student.objects.select_related("school_class").get(pk=student_id,workspace=w)
+        try: student=Student.objects.select_related("school_class", "workspace").get(pk=student_id,workspace=w)
         except Student.DoesNotExist: raise ValidationError("Learner not found in this school.")
         membership=get_request_membership(request)
         if membership.role == "TEACHER" and not TeacherAssignment.objects.filter(membership=membership,school_class=student.school_class).exists():
             raise PermissionDenied("You can only download reports for learners in your assigned classes.")
-        results=AssessmentResult.objects.filter(student=student).select_related("assessment__subject","assessment__grading_scale").order_by("assessment__academic_year","assessment__term","assessment__assessment_date")
-        response=HttpResponse(content_type="text/csv")
-        response["Content-Disposition"]=f'attachment; filename="shulepulse-learner-{student.assessment_number}.csv"'
-        writer=csv.writer(response); writer.writerow(["Learner","Assessment number","Class","Assessment","Learning area","Year","Term","Score","Maximum","Percentage"])
-        for r in results:
-            pct=(r.score/r.assessment.maximum_score*100) if r.assessment.maximum_score else 0
-            writer.writerow([f"{student.first_name} {student.last_name}",student.assessment_number,student.school_class.name,r.assessment.title,r.assessment.subject.name,r.assessment.academic_year,r.assessment.term,r.score,r.assessment.maximum_score,round(float(pct),2)])
+        results=list(AssessmentResult.objects.filter(student=student).select_related("assessment__subject","assessment__grading_scale").order_by("assessment__academic_year","assessment__term","assessment__assessment_date","assessment__subject__name"))
+        buffer=BytesIO()
+        document=SimpleDocTemplate(buffer,pagesize=A4,rightMargin=16*mm,leftMargin=16*mm,topMargin=16*mm,bottomMargin=16*mm)
+        styles=getSampleStyleSheet()
+        story=[Paragraph(student.workspace.name,styles["Title"]),Paragraph("LEARNER ACADEMIC TRANSCRIPT",styles["Heading2"]),Spacer(1,8)]
+        details=[
+            ["Learner",f"{student.first_name} {student.last_name}","Assessment number",student.assessment_number],
+            ["Class",student.school_class.name,"Record","All recorded assessments"],
+        ]
+        info=Table(details,colWidths=[28*mm,58*mm,34*mm,58*mm])
+        info.setStyle(TableStyle([("BACKGROUND",(0,0),(0,-1),colors.HexColor("#eaf1f8")),("BACKGROUND",(2,0),(2,-1),colors.HexColor("#eaf1f8")),("GRID",(0,0),(-1,-1),0.4,colors.HexColor("#cbd5e1")),("VALIGN",(0,0),(-1,-1),"MIDDLE"),("PADDING",(0,0),(-1,-1),6)]))
+        story.extend([info,Spacer(1,12)])
+        rows=[["Year","Term","Assessment","Learning area","Score","Max","Percentage","CBE level"]]
+        percentages=[]
+        for result in results:
+            percentage=(result.score/result.assessment.maximum_score*100) if result.assessment.maximum_score else Decimal("0")
+            percentages.append(percentage)
+            grade=grade_percentage(result.score,result.assessment.maximum_score,result.assessment.grading_scale)
+            rows.append([str(result.assessment.academic_year),result.assessment.term.replace("_"," ").title(),result.assessment.title,result.assessment.subject.name,str(result.score),str(result.assessment.maximum_score),f"{percentage:.2f}%",grade.get("grade") or "—"])
+        if not results: rows.append(["—","—","No marks recorded yet","—","—","—","—","—"])
+        marks=Table(rows,repeatRows=1,colWidths=[14*mm,17*mm,38*mm,35*mm,17*mm,15*mm,22*mm,20*mm])
+        marks.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#17365d")),("TEXTCOLOR",(0,0),(-1,0),colors.white),("GRID",(0,0),(-1,-1),0.35,colors.HexColor("#cbd5e1")),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#f4f7fb")]),("FONTSIZE",(0,0),(-1,-1),7),("VALIGN",(0,0),(-1,-1),"MIDDLE"),("PADDING",(0,0),(-1,-1),5)]))
+        story.extend([marks,Spacer(1,10)])
+        if percentages:
+            average=sum(percentages)/len(percentages)
+            story.append(Paragraph(f"Average percentage across recorded assessment entries: <b>{average:.2f}%</b>",styles["Heading3"]))
+        story.extend([Spacer(1,12),Paragraph("This transcript reflects marks currently saved in ShulePulse. It does not include assessments for which marks have not yet been entered.",styles["Italic"]),Spacer(1,8),Paragraph(f"Generated: {timezone.localtime():%d %B %Y, %H:%M}",styles["Normal"])])
+        document.build(story)
+        response=HttpResponse(buffer.getvalue(),content_type="application/pdf")
+        response["Content-Disposition"]=f'attachment; filename="shulepulse-transcript-{student.assessment_number}.pdf"'
         return response
 
 
