@@ -138,3 +138,31 @@ Open the local Vite address shown in the terminal (normally `http://localhost:51
 ## License
 
 MIT license to be added with the first public release.
+
+
+### Connecting the dashboard to the backend
+
+The Learners, Classes & streams, Subjects and Overview screens now use the Django REST API. The dashboard uses HTTP Basic Authentication and does not save the password in browser storage.
+
+1. Start the backend and apply migrations:
+   ```bash
+   cd backend
+   python manage.py migrate
+   python manage.py createsuperuser
+   python manage.py runserver
+   ```
+2. Start the frontend in another terminal:
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+3. Open the Vite address and sign in with the Django username and password created above.
+4. Create classes/streams first, then register learners and add subjects.
+
+By default the frontend connects to `http://127.0.0.1:8000/api`. To use another backend URL, create `frontend/.env.local` with:
+```env
+VITE_API_BASE_URL=https://your-backend-domain.example/api
+```
+
+The backend must allow the frontend's origin in `CORS_ALLOWED_ORIGINS`. Use HTTPS in deployed environments. Do not use a shared administrator account for normal staff access; create individual Django users with appropriate permissions before production deployment.
