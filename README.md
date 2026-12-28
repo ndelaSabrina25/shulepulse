@@ -2,7 +2,7 @@
 
 **Smart School Management & Learner Analytics Platform**
 
-ShulePulse is an open-source school management platform being developed with Kenyan schools in mind. Its first release focuses on learner records, assessment results, configurable grading, class ranking and learner performance insights.
+ShulePulse is a school management and learner analytics platform being developed with Kenyan schools in mind. The first release focuses on the web and Android applications for school administrators and teachers, including learner records, assessment results, configurable grading, class ranking and learner performance insights. Subscription and payment features are deferred until a later release.
 
 ## Technology
 
@@ -87,15 +87,17 @@ Grade bands are checked for invalid ranges and overlapping intervals. Assessment
 
 Learner, class, subject, grading-scale and assessment API endpoints require an authenticated user. Learner records are not exposed publicly. The frontend signs in using a Django staff account and uses the authenticated API for these modules.
 
-### Planned modules
+### First-release development priorities
 
-1. Learner, class, stream and subject management — connected
-2. Assessment setup and marks entry — connected
-3. Configurable grading scales and automatic grading — connected
-4. Ranking and subject performance analysis
-5. CBE learner insights and intervention tracking
-6. Academic reports and data exports
-7. Role-based access for administrators and teachers
+1. Learner, class, stream and subject management — connected in the web prototype
+2. Assessment setup and marks entry — connected in the web prototype
+3. Configurable grading scales and automatic grading — connected in the backend and web prototype
+4. Complete workspace isolation and role-based access for administrators and teachers
+5. Ranking, subject performance analysis and CBE learner insights
+6. Downloadable academic reports and data exports
+7. Android application for administrators and teachers using the same backend API
+
+Subscriptions, M-Pesa checkout and payment processing are intentionally out of scope for the first release.
 
 ## Run locally
 
