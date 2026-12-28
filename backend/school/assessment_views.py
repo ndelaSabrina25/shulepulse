@@ -1,0 +1,70 @@
+from django.db import transaction
+from rest_framework import filters, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from .models import Assessment, AssessmentResult
+from .assessment_serializers import (
+    AssessmentSerializer, AssessmentResultSerializer, BulkMarksItemSerializer,
+)
+
+
+class AssessmentViewSet(viewsets.ModelViewSet):
+    serializer_class = AssessmentSerializer
+    permission_classes = [IsAuthenticated]
+    queryset = Assessment.objects.select_related(
+        "school_class", "subject", "grading_scale"
+    ).prefetch_related("results")
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ["title", "school_class__name", "subject__name", "term"]
+    ordering_fields = ["assessment_date", "academic_year", "title"]
+    ordering = ["-assessment_date", "title"]
+
+    @action(detail=True, methods=["get", "post"], url_path="results")
+    def results(self, request, pk=None):
+        assessment = self.get_object()
+        if request.method == "GET":
+            results = assessment.results.select_related("student", "assessment__grading_scale")
+            return Response(AssessmentResultSerializer(results, many=True).data)
+
+        incoming = request.data.get("results", request.data)
+        if not isinstance(incoming, list):
+            raise ValidationError({"results": "Submit a list of learner marks."})
+        serializer = BulkMarksItemSerializer(data=incoming, many=True)
+        serializer.is_valid(raise_exception=True)
+        student_ids = [item["student"].id for item in serializer.validated_data]
+        if len(student_ids) != len(set(student_ids)):
+            raise ValidationError({"results": "A learner can appear only once in this submission."})
+        wrong_class = [
+            item["student"].admission_number
+            for item in serializer.validated_data
+            if item["student"].school_class_id != assessment.school_class_id
+        ]
+        if wrong_class:
+            raise ValidationError({
+                "results": "These learners do not belong to the assessment class: " + ", ".join(wrong_class)
+            })
+        too_high = [
+            item["student"].admission_number
+            for item in serializer.validated_data
+            if item["score"] > assessment.maximum_score
+        ]
+        if too_high:
+            raise ValidationError({
+                "results": "Scores exceed the assessment maximum for: " + ", ".join(too_high)
+            })
+
+        with transaction.atomic():
+            for item in serializer.validated_data:
+                AssessmentResult.objects.update_or_create(
+                    assessment=assessment,
+                    student=item["student"],
+                    defaults={"score": item["score"]},
+                )
+        saved = assessment.results.select_related("student", "assessment__grading_scale")
+        return Response(
+            AssessmentResultSerializer(saved, many=True).data,
+            status=status.HTTP_200_OK,
+        )
