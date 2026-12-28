@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import Assessment, AssessmentResult, GradingScale, Student
 from .services.grading import grade_percentage
+from .tenancy import get_request_workspace
 
 
 class AssessmentSerializer(serializers.ModelSerializer):
@@ -22,6 +23,11 @@ class AssessmentSerializer(serializers.ModelSerializer):
         subject = attrs.get("subject", getattr(self.instance, "subject", None))
         grading_scale = attrs.get("grading_scale", getattr(self.instance, "grading_scale", None))
         year = attrs.get("academic_year", getattr(self.instance, "academic_year", None))
+        workspace = get_request_workspace(self.context["request"])
+        if school_class and school_class.workspace_id != workspace.id:
+            raise serializers.ValidationError({"school_class": "Select a class in your active school workspace."})
+        if subject and subject.workspace_id != workspace.id:
+            raise serializers.ValidationError({"subject": "Select a subject in your active school workspace."})
         if school_class and year and school_class.academic_year != year:
             raise serializers.ValidationError({"academic_year": "The academic year must match the selected class."})
         if subject and not subject.is_active:
