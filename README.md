@@ -166,3 +166,24 @@ VITE_API_BASE_URL=https://your-backend-domain.example/api
 ```
 
 The backend must allow the frontend's origin in `CORS_ALLOWED_ORIGINS`. Use HTTPS in deployed environments. Do not use a shared administrator account for normal staff access; create individual Django users with appropriate permissions before production deployment.
+
+
+## Assessments and marks entry
+
+The authenticated API and dashboard include assessment creation and learner marks entry.
+
+- Create an assessment for a class, subject, term and academic year.
+- Select a configured grading scale (CBE Eight-Level, Science and Mathematics A–E, Languages A–E, or another active scale).
+- Set the assessment maximum score; marks are converted to percentages before grade-band matching.
+- Enter marks for active learners in the selected class. Saving again updates existing marks rather than creating duplicate results.
+- The API rejects duplicate learners in one submission, learners from another class, negative scores and scores above the assessment maximum.
+- Assessment result responses include learner name, admission number, score, percentage, grade and grade description.
+
+API routes (staff authentication required):
+
+- `GET/POST /api/assessments/`
+- `GET/PATCH/DELETE /api/assessments/{id}/`
+- `GET/POST /api/assessments/{id}/results/`
+- `GET /api/grading-scales/`
+
+The assessment and result database models were included in the initial school migration, so this module adds API and frontend code without a new database migration. Run the normal migration command after pulling the latest repository to ensure the local database is current.
