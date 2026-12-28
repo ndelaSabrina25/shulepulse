@@ -133,6 +133,7 @@ class Subscription(models.Model):
 
 
 class SchoolClass(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="classes")
     name = models.CharField(max_length=80)
     grade = models.PositiveSmallIntegerField(choices=GRADE_CHOICES, null=True, blank=True)
     academic_year = models.PositiveSmallIntegerField()
@@ -140,7 +141,7 @@ class SchoolClass(models.Model):
 
     class Meta:
         ordering = ["academic_year", "name"]
-        constraints = [models.UniqueConstraint(fields=["name", "academic_year", "stream"], name="unique_class_year_stream")]
+        constraints = [models.UniqueConstraint(fields=["workspace", "name", "academic_year", "stream"], name="unique_class_year_stream")]
         verbose_name_plural = "classes"
 
     @property
@@ -161,7 +162,8 @@ class SchoolClass(models.Model):
 
 
 class Student(models.Model):
-    assessment_number = models.CharField(max_length=30, unique=True)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="learners")
+    assessment_number = models.CharField(max_length=30)
     first_name = models.CharField(max_length=80)
     last_name = models.CharField(max_length=80)
     school_class = models.ForeignKey(SchoolClass, on_delete=models.PROTECT, related_name="students")
@@ -170,18 +172,24 @@ class Student(models.Model):
 
     class Meta:
         ordering = ["last_name", "first_name"]
+        constraints = [models.UniqueConstraint(fields=["workspace", "assessment_number"], name="unique_assessment_number_per_workspace")]
 
     def __str__(self):
         return f"{self.assessment_number} — {self.first_name} {self.last_name}"
 
 
 class Subject(models.Model):
-    code = models.CharField(max_length=20, unique=True)
-    name = models.CharField(max_length=100, unique=True)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="subjects")
+    code = models.CharField(max_length=20)
+    name = models.CharField(max_length=100)
     is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["workspace", "code"], name="unique_subject_code_per_workspace"),
+            models.UniqueConstraint(fields=["workspace", "name"], name="unique_subject_name_per_workspace"),
+        ]
 
     def __str__(self):
         return f"{self.name} ({self.code})"
