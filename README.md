@@ -13,7 +13,7 @@ ShulePulse is an open-source school management platform being developed with Ken
 
 ## Current development status
 
-The initial dashboard and Django data foundation are in place. The dashboard currently displays fictional sample data. Backend modules include classes, learners, subjects, grading scales, grade bands, assessments and assessment results.
+The dashboard is connected to the authenticated Django API for live class, learner and subject records. Assessment creation, marks entry and automatic grading are also connected. Backend modules include classes, learners, subjects, grading scales, grade bands, assessments and assessment results.
 
 ### Configurable grading
 
@@ -73,7 +73,7 @@ Two A–E scales supplied for this project are automatically created when migrat
 | D- | 30–34 |
 | E | 0–29 |
 
-When creating an assessment, select the grading scale that applies to that subject. Grade boundaries remain editable in Django Admin. The CBE bands have not yet been seeded because the treatment of a score of zero still needs confirmation.
+When creating an assessment, select the grading scale that applies to that subject. Grade boundaries remain editable in Django Admin. The CBE bands are seeded, with BE2 covering scores from 0–10 inclusive.
 
 Grade bands are checked for invalid ranges and overlapping intervals. Assessment results are stored as raw scores; percentage and grade are calculated against the assessment's maximum score and selected grading scale.
 
@@ -85,13 +85,13 @@ Grade bands are checked for invalid ranges and overlapping intervals. Assessment
 - `/api/learners/` — list, register, update and delete learner records
 - `/api/subjects/` — list, create, update and delete subjects
 
-Learner, class, subject and grading-scale API endpoints require an authenticated user. Learner records are not exposed publicly. The frontend still needs its login flow and API integration before these endpoints can be used from the dashboard.
+Learner, class, subject, grading-scale and assessment API endpoints require an authenticated user. Learner records are not exposed publicly. The frontend signs in using a Django staff account and uses the authenticated API for these modules.
 
 ### Planned modules
 
-1. Learner, class, stream and subject management
-2. Assessment setup and marks entry
-3. Configurable grading scales and automatic grading
+1. Learner, class, stream and subject management — connected
+2. Assessment setup and marks entry — connected
+3. Configurable grading scales and automatic grading — connected
 4. Ranking and subject performance analysis
 5. CBE learner insights and intervention tracking
 6. Academic reports and data exports
