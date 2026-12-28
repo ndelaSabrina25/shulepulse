@@ -49,7 +49,13 @@ class Workspace(models.Model):
         if self.workspace_type != self.WorkspaceType.SCHOOL:
             return None
         count = len(set(self.sections or []))
-        return 0 if count == 0 else (300 if count == 1 else 500)
+        if count == 0:
+            return 0
+        code = "school-one-section-monthly" if count == 1 else "school-multi-section-monthly"
+        plan = SubscriptionPlan.objects.filter(code=code, is_active=True).first()
+        if plan:
+            return int(plan.price_kes)
+        return 300 if count == 1 else 500
 
     def __str__(self):
         return self.name
