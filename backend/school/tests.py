@@ -4,6 +4,7 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework.test import APITestCase
 from .models import EducationSection, GradeBand, GradingScale, SchoolClass, Student, Subject, Workspace, WorkspaceMembership
+from .extended_models import TeacherAssignment
 
 
 class AssessmentMarksAPITests(APITestCase):
@@ -14,7 +15,7 @@ class AssessmentMarksAPITests(APITestCase):
             name="Test School", slug="test-school", workspace_type="SCHOOL",
             sections=["PRIMARY", "JUNIOR_SECONDARY", "SENIOR_SECONDARY"],
         )
-        WorkspaceMembership.objects.create(
+        self.membership = WorkspaceMembership.objects.create(
             workspace=self.workspace, user=self.user, role="TEACHER"
         )
         self.client.force_authenticate(self.user)
@@ -34,6 +35,10 @@ class AssessmentMarksAPITests(APITestCase):
         )
         self.subject = Subject.objects.create(
             workspace=self.workspace, code="MAT", name="Mathematics"
+        )
+        TeacherAssignment.objects.create(
+            membership=self.membership, school_class=self.school_class,
+            subject=self.subject, assigned_by=self.user,
         )
         self.scale = GradingScale.objects.create(
             name="Test CBE", scale_type="CBE_8",
