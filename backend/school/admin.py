@@ -1,8 +1,38 @@
 from django.contrib import admin
 from .models import (
     Assessment, AssessmentResult, GradeBand, GradingScale,
-    SchoolClass, Student, Subject,
+    SchoolClass, Student, Subject, Subscription, SubscriptionPlan,
+    Workspace, WorkspaceMembership,
 )
+
+
+@admin.register(Workspace)
+class WorkspaceAdmin(admin.ModelAdmin):
+    list_display = ("name", "workspace_type", "country", "is_active", "created_at")
+    list_filter = ("workspace_type", "country", "is_active")
+    search_fields = ("name", "slug", "email", "phone_number")
+    prepopulated_fields = {"slug": ("name",)}
+
+
+@admin.register(WorkspaceMembership)
+class WorkspaceMembershipAdmin(admin.ModelAdmin):
+    list_display = ("workspace", "user", "role", "is_active", "joined_at")
+    list_filter = ("role", "is_active", "workspace__workspace_type")
+    search_fields = ("workspace__name", "user__username", "user__email")
+
+
+@admin.register(SubscriptionPlan)
+class SubscriptionPlanAdmin(admin.ModelAdmin):
+    list_display = ("name", "code", "billing_interval", "price_kes", "max_learners", "is_active")
+    list_filter = ("billing_interval", "is_active")
+    search_fields = ("name", "code")
+
+
+@admin.register(Subscription)
+class SubscriptionAdmin(admin.ModelAdmin):
+    list_display = ("workspace", "plan", "status", "current_period_start", "current_period_end")
+    list_filter = ("status", "plan", "provider")
+    search_fields = ("workspace__name", "provider_reference")
 
 
 @admin.register(SchoolClass)
