@@ -15,8 +15,16 @@ class AssessmentSerializer(serializers.ModelSerializer):
         fields = [
             "id", "title", "school_class", "class_name", "subject", "subject_name",
             "grading_scale", "grading_scale_name", "academic_year", "term",
-            "assessment_date", "maximum_score", "result_count",
+            "assessment_date", "maximum_score", "result_count", "submission_status", "submitted_at",
         ]
+
+    def get_submission_status(self, obj):
+        submission = getattr(obj, "mark_submission", None)
+        return submission.status if submission else "DRAFT"
+
+    def get_submitted_at(self, obj):
+        submission = getattr(obj, "mark_submission", None)
+        return submission.submitted_at if submission else None
 
     def validate(self, attrs):
         school_class = attrs.get("school_class", getattr(self.instance, "school_class", None))
