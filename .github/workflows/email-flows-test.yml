@@ -1,0 +1,77 @@
+name: ShulePulse registration and password-reset email test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  email-flows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        run: pip install -r requirements.txt
+
+      - name: Apply migrations to temporary CI database
+        working-directory: backend
+        env:
+          DJANGO_SECRET_KEY: ci-email-flow-test-secret
+          DJANGO_DEBUG: "true"
+        run: python manage.py migrate --noinput
+
+      - name: Exercise real school registration and password-reset email flows
+        working-directory: backend
+        env:
+          DJANGO_SECRET_KEY: ci-email-flow-test-secret
+          DJANGO_DEBUG: "true"
+          DJANGO_EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
+          EMAIL_HOST: smtp.gmail.com
+          EMAIL_PORT: "587"
+          EMAIL_USE_TLS: "true"
+          EMAIL_HOST_USER: ndelaswabrina2@gmail.com
+          EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
+          DEFAULT_FROM_EMAIL: "ShulePulse <ndelaswabrina2@gmail.com>"
+          SHULEPULSE_OWNER_EMAIL: ndelaswabrina2@gmail.com
+          FRONTEND_URL: http://localhost:5173
+        run: |
+          python manage.py shell <<'PY'
+          from rest_framework.test import APIClient
+
+          client = APIClient()
+          owner_email = "ndelaswabrina2@gmail.com"
+
+          registration = client.post("/api/register-school/", {
+              "school_name": "ShulePulse Email Verification School",
+              "first_name": "ShulePulse",
+              "last_name": "Test",
+              "username": "shulepulse-email-flow-check",
+              "email": owner_email,
+              "password": "Test!ShulePulseEmail2026",
+              "confirm_password": "Test!ShulePulseEmail2026",
+              "sections": ["PRIMARY", "JUNIOR_SECONDARY"],
+          }, format="json")
+
+          if registration.status_code != 201:
+              raise SystemExit(
+                  f"School registration email flow failed: "
+                  f"{registration.status_code} {registration.data}"
+              )
+          print("SUCCESS: school registration completed; owner alert and school confirmation were handed to Gmail SMTP.")
+
+          reset = client.post("/api/password-reset/", {
+              "email": owner_email,
+          }, format="json")
+
+          if reset.status_code != 200:
+              raise SystemExit(
+                  f"Password-reset email flow failed: {reset.status_code} {reset.data}"
+              )
+          print("SUCCESS: password-reset request completed; reset email was handed to the registered account's Gmail SMTP recipient.")
+          PY
