@@ -13,6 +13,7 @@ from .serializers import (
     SubjectSerializer, WorkspaceSerializer,
 )
 from .tenancy import get_request_membership, get_request_workspace
+from .extended_models import TeacherAssignment
 
 
 class GradingScaleListView(ListAPIView):
@@ -34,7 +35,25 @@ class SchoolClassViewSet(viewsets.ModelViewSet):
     ordering = ["-academic_year", "name", "stream"]
 
     def get_queryset(self):
-        return SchoolClass.objects.filter(workspace=get_request_workspace(self.request))
+        membership = get_request_membership(self.request)
+        queryset = SchoolClass.objects.filter(workspace=membership.workspace)
+        if membership.role == "TEACHER":
+            queryset = queryset.filter(teacher_assignments__membership=membership).distinct()
+        return queryset
+
+    def _require_admin_for_structure_changes(self):
+        membership = get_request_membership(self.request)
+        if membership.role not in {"OWNER", "ADMIN"}:
+            raise PermissionDenied("Only school administrators can create or change classes.")
+    def perform_create(self, serializer):
+        self._require_admin_for_structure_changes()
+        serializer.save()
+    def perform_update(self, serializer):
+        self._require_admin_for_structure_changes()
+        serializer.save()
+    def perform_destroy(self, instance):
+        self._require_admin_for_structure_changes()
+        instance.delete()
 
 
 class StudentViewSet(viewsets.ModelViewSet):
@@ -46,9 +65,27 @@ class StudentViewSet(viewsets.ModelViewSet):
     ordering = ["last_name", "first_name"]
 
     def get_queryset(self):
-        return Student.objects.select_related("school_class").filter(
-            workspace=get_request_workspace(self.request)
-        )
+        membership = get_request_membership(self.request)
+        queryset = Student.objects.select_related("school_class").filter(workspace=membership.workspace)
+        if membership.role == "TEACHER":
+            queryset = queryset.filter(school_class__teacher_assignments__membership=membership).distinct()
+        return queryset
+
+    def _check_class_permission(self, school_class):
+        membership = get_request_membership(self.request)
+        if membership.role == "TEACHER" and not TeacherAssignment.objects.filter(
+            membership=membership, school_class=school_class
+        ).exists():
+            raise PermissionDenied("You can only manage learners in your assigned classes.")
+    def perform_create(self, serializer):
+        self._check_class_permission(serializer.validated_data["school_class"])
+        serializer.save()
+    def perform_update(self, serializer):
+        self._check_class_permission(serializer.validated_data.get("school_class", serializer.instance.school_class))
+        serializer.save()
+    def perform_destroy(self, instance):
+        self._check_class_permission(instance.school_class)
+        instance.delete()
 
 
 class SubjectViewSet(viewsets.ModelViewSet):
@@ -60,7 +97,25 @@ class SubjectViewSet(viewsets.ModelViewSet):
     ordering = ["name"]
 
     def get_queryset(self):
-        return Subject.objects.filter(workspace=get_request_workspace(self.request))
+        membership = get_request_membership(self.request)
+        queryset = Subject.objects.filter(workspace=membership.workspace)
+        if membership.role == "TEACHER":
+            queryset = queryset.filter(teacher_assignments__membership=membership).distinct()
+        return queryset
+
+    def _require_admin_for_structure_changes(self):
+        membership = get_request_membership(self.request)
+        if membership.role not in {"OWNER", "ADMIN"}:
+            raise PermissionDenied("Only school administrators can create or change learning areas.")
+    def perform_create(self, serializer):
+        self._require_admin_for_structure_changes()
+        serializer.save()
+    def perform_update(self, serializer):
+        self._require_admin_for_structure_changes()
+        serializer.save()
+    def perform_destroy(self, instance):
+        self._require_admin_for_structure_changes()
+        instance.delete()
 
 
 class WorkspaceViewSet(viewsets.ModelViewSet):
