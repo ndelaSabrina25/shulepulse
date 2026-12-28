@@ -217,7 +217,18 @@ class AssessmentMarksAPITests(APITestCase):
         }, format="json")
         self.assertEqual(locked.status_code, 403)
 
+        # Administrators must also explicitly reopen approved marks before editing.
         self.client.force_authenticate(self.user)
+        admin_locked = self.client.post(save_url, {
+            "results": [{"student": self.student.id, "score": "19"}]
+        }, format="json")
+        self.assertEqual(admin_locked.status_code, 403)
+        from .models import AssessmentResult
+        unchanged = AssessmentResult.objects.get(
+            assessment_id=self.assessment_id, student=self.student
+        )
+        self.assertEqual(unchanged.score, Decimal("17"))
+
         reopened = self.client.post(review_url, {
             "decision": "REOPEN", "note": "Correction approved"
         }, format="json")
