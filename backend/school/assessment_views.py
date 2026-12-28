@@ -37,7 +37,7 @@ class AssessmentViewSet(viewsets.ModelViewSet):
         if len(student_ids) != len(set(student_ids)):
             raise ValidationError({"results": "A learner can appear only once in this submission."})
         wrong_class = [
-            item["student"].admission_number
+            item["student"].assessment_number
             for item in serializer.validated_data
             if item["student"].school_class_id != assessment.school_class_id
         ]
@@ -46,7 +46,7 @@ class AssessmentViewSet(viewsets.ModelViewSet):
                 "results": "These learners do not belong to the assessment class: " + ", ".join(wrong_class)
             })
         too_high = [
-            item["student"].admission_number
+            item["student"].assessment_number
             for item in serializer.validated_data
             if item["score"] > assessment.maximum_score
         ]
