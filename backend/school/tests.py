@@ -110,6 +110,20 @@ class AssessmentMarksAPITests(APITestCase):
             404,
         )
 
+    def test_user_with_multiple_schools_must_select_workspace(self):
+        second = Workspace.objects.create(
+            name="Second School", slug="second-school", workspace_type="SCHOOL",
+            sections=["PRIMARY"],
+        )
+        WorkspaceMembership.objects.create(workspace=second, user=self.user, role="ADMIN")
+        missing = self.client.get(reverse("learner-list"))
+        self.assertEqual(missing.status_code, 400)
+        selected = self.client.get(
+            reverse("learner-list"), HTTP_X_WORKSPACE_ID=str(self.workspace.id)
+        )
+        self.assertEqual(selected.status_code, 200)
+        self.assertEqual(len(selected.data), 1)
+
     def test_teacher_cannot_create_teacher_accounts(self):
         User = get_user_model()
         teacher = User.objects.create_user(username="limited-teacher", password="test-password-123")
