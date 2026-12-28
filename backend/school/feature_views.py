@@ -1,0 +1,260 @@
+import csv
+from datetime import date
+from decimal import Decimal
+from django.db import transaction
+from django.db.models import Count, Avg, Sum, Q
+from django.http import HttpResponse
+from django.utils import timezone
+from rest_framework.views import APIView
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from .models import Student, SchoolClass, Subject, Assessment, AssessmentResult, WorkspaceMembership
+from .extended_models import (
+    Strand, SubStrand, LearnerProgress, Guardian, LearnerGuardian,
+    TeacherAssignment, AttendanceRecord, FeeAccount, FeeTransaction,
+    Announcement, MessageDelivery,
+)
+from .tenancy import get_request_membership, get_request_workspace
+
+
+def require_admin(membership):
+    if membership.role not in {"OWNER", "ADMIN"}:
+        raise PermissionDenied("Only school owners and administrators can perform this action.")
+
+
+def require_teacher_or_admin(membership):
+    if membership.role not in {"OWNER", "ADMIN", "TEACHER"}:
+        raise PermissionDenied("Your account cannot perform this action.")
+
+
+class DashboardView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        workspace = get_request_workspace(request)
+        learners = Student.objects.filter(workspace=workspace)
+        classes = SchoolClass.objects.filter(workspace=workspace)
+        assessments = Assessment.objects.filter(school_class__workspace=workspace)
+        results = AssessmentResult.objects.filter(assessment__school_class__workspace=workspace)
+        today = timezone.localdate()
+        attendance = AttendanceRecord.objects.filter(workspace=workspace, attendance_date=today)
+        return Response({
+            "school": workspace.name, "sections": workspace.sections,
+            "learners_total": learners.count(), "learners_active": learners.filter(is_active=True).count(),
+            "classes_total": classes.count(), "subjects_total": Subject.objects.filter(workspace=workspace, is_active=True).count(),
+            "teachers_total": WorkspaceMembership.objects.filter(workspace=workspace, role="TEACHER", is_active=True).count(),
+            "assessments_total": assessments.count(), "marks_recorded": results.count(),
+            "average_score_percentage": round(float(results.aggregate(v=Avg("score"))["v"] or 0), 2),
+            "attendance_today": {"marked": attendance.count(), "present": attendance.filter(status="PRESENT").count(),
+                "absent": attendance.filter(status="ABSENT").count(), "late": attendance.filter(status="LATE").count()},
+            "fee_balance_total": str(sum((self._balance(a) for a in FeeAccount.objects.filter(workspace=workspace)), Decimal("0.00"))),
+        })
+    @staticmethod
+    def _balance(account):
+        totals = account.transactions.aggregate(charges=Sum("amount", filter=Q(kind="CHARGE")),
+            payments=Sum("amount", filter=Q(kind="PAYMENT")), credits=Sum("amount", filter=Q(kind="CREDIT")))
+        return (totals["charges"] or Decimal("0")) - (totals["payments"] or Decimal("0")) - (totals["credits"] or Decimal("0"))
+
+
+class AnalyticsView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        workspace = get_request_workspace(request)
+        year = request.query_params.get("academic_year")
+        assessments = Assessment.objects.filter(school_class__workspace=workspace)
+        if year:
+            assessments = assessments.filter(academic_year=year)
+        results = AssessmentResult.objects.filter(assessment__in=assessments).select_related("assessment__subject", "assessment__school_class", "student")
+        by_subject = results.values("assessment__subject__name").annotate(entries=Count("id"), average=Avg("score")).order_by("assessment__subject__name")
+        by_class = results.values("assessment__school_class__name").annotate(entries=Count("id"), average=Avg("score")).order_by("assessment__school_class__name")
+        return Response({
+            "academic_year": year or "all",
+            "overall": {"learners": Student.objects.filter(workspace=workspace, is_active=True).count(),
+                "assessments": assessments.count(), "marks": results.count(),
+                "average_raw_score": round(float(results.aggregate(v=Avg("score"))["v"] or 0), 2)},
+            "by_learning_area": [{"learning_area": x["assessment__subject__name"], "entries": x["entries"], "average_raw_score": round(float(x["average"] or 0),2)} for x in by_subject],
+            "by_class": [{"class_name": x["assessment__school_class__name"], "entries": x["entries"], "average_raw_score": round(float(x["average"] or 0),2)} for x in by_class],
+        })
+
+
+class StrandsView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        w=get_request_workspace(request)
+        qs=Strand.objects.filter(workspace=w).select_related("subject")
+        return Response([{"id":x.id,"subject":x.subject_id,"subject_name":x.subject.name,"code":x.code,"name":x.name} for x in qs])
+    def post(self, request):
+        m=get_request_membership(request); require_admin(m); w=m.workspace
+        try: subject=Subject.objects.get(pk=request.data.get("subject"),workspace=w)
+        except Subject.DoesNotExist: raise ValidationError({"subject":"Choose a learning area in this school."})
+        obj=Strand.objects.create(workspace=w,subject=subject,code=str(request.data.get("code","")).strip(),name=str(request.data.get("name","")).strip())
+        return Response({"id":obj.id,"subject":obj.subject_id,"code":obj.code,"name":obj.name},status=201)
+
+
+class SubStrandsView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        qs=SubStrand.objects.filter(workspace=get_request_workspace(request)).select_related("strand")
+        return Response([{"id":x.id,"strand":x.strand_id,"strand_name":x.strand.name,"code":x.code,"name":x.name} for x in qs])
+    def post(self, request):
+        m=get_request_membership(request); require_admin(m)
+        try: strand=Strand.objects.get(pk=request.data.get("strand"),workspace=m.workspace)
+        except Strand.DoesNotExist: raise ValidationError({"strand":"Choose a strand in this school."})
+        obj=SubStrand.objects.create(workspace=m.workspace,strand=strand,code=str(request.data.get("code","")).strip(),name=str(request.data.get("name","")).strip())
+        return Response({"id":obj.id,"strand":obj.strand_id,"code":obj.code,"name":obj.name},status=201)
+
+
+class LearnerProgressView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        w=get_request_workspace(request); qs=LearnerProgress.objects.filter(workspace=w).select_related("student","sub_strand","assessment")
+        if request.query_params.get("student"): qs=qs.filter(student_id=request.query_params["student"])
+        return Response([{"id":x.id,"student":x.student_id,"learner":f"{x.student.first_name} {x.student.last_name}",
+            "assessment":x.assessment_id,"sub_strand":x.sub_strand_id,"sub_strand_name":x.sub_strand.name,
+            "level":x.level,"teacher_comment":x.teacher_comment,"recorded_at":x.recorded_at} for x in qs])
+    def post(self, request):
+        m=get_request_membership(request); require_teacher_or_admin(m); w=m.workspace
+        try:
+            student=Student.objects.get(pk=request.data.get("student"),workspace=w)
+            assessment=Assessment.objects.get(pk=request.data.get("assessment"),school_class__workspace=w)
+            sub=SubStrand.objects.get(pk=request.data.get("sub_strand"),workspace=w)
+        except (Student.DoesNotExist,Assessment.DoesNotExist,SubStrand.DoesNotExist):
+            raise ValidationError("Select a learner, assessment and sub-strand belonging to this school.")
+        if student.school_class_id != assessment.school_class_id or sub.strand.subject_id != assessment.subject_id:
+            raise ValidationError("The learner, assessment and sub-strand must belong to the same class and learning area.")
+        level=request.data.get("level")
+        if level not in {"EE","ME","AE","BE"}: raise ValidationError({"level":"Use EE, ME, AE or BE."})
+        obj,_=LearnerProgress.objects.update_or_create(student=student,sub_strand=sub,assessment=assessment,
+            defaults={"workspace":w,"level":level,"teacher_comment":str(request.data.get("teacher_comment","")),"recorded_by":request.user})
+        return Response({"id":obj.id,"level":obj.level},status=201)
+
+
+class AttendanceView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        w=get_request_workspace(request); qs=AttendanceRecord.objects.filter(workspace=w).select_related("student","school_class")
+        if request.query_params.get("date"): qs=qs.filter(attendance_date=request.query_params["date"])
+        if request.query_params.get("class"): qs=qs.filter(school_class_id=request.query_params["class"])
+        return Response([{"id":x.id,"student":x.student_id,"learner":f"{x.student.first_name} {x.student.last_name}",
+            "assessment_number":x.student.assessment_number,"school_class":x.school_class_id,"class_name":x.school_class.name,
+            "date":x.attendance_date,"status":x.status,"note":x.note} for x in qs])
+    def post(self, request):
+        m=get_request_membership(request); require_teacher_or_admin(m); w=m.workspace
+        class_id=request.data.get("school_class"); day=request.data.get("date") or str(date.today())
+        entries=request.data.get("records")
+        if not isinstance(entries,list) or not entries: raise ValidationError({"records":"Submit a non-empty list of attendance records."})
+        try: school_class=SchoolClass.objects.get(pk=class_id,workspace=w)
+        except SchoolClass.DoesNotExist: raise ValidationError({"school_class":"Choose a class in this school."})
+        valid={"PRESENT","ABSENT","LATE","EXCUSED"}
+        with transaction.atomic():
+            saved=[]
+            for item in entries:
+                try: student=Student.objects.get(pk=item.get("student"),workspace=w,school_class=school_class)
+                except Student.DoesNotExist: raise ValidationError("Every learner must belong to the selected class.")
+                status_value=item.get("status")
+                if status_value not in valid: raise ValidationError({"status":"Use PRESENT, ABSENT, LATE or EXCUSED."})
+                obj,_=AttendanceRecord.objects.update_or_create(student=student,attendance_date=day,
+                    defaults={"workspace":w,"school_class":school_class,"status":status_value,"note":str(item.get("note","")),"marked_by":request.user})
+                saved.append(obj)
+        return Response({"saved":len(saved)},status=200)
+
+
+class GuardianView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        w=get_request_workspace(request)
+        return Response([{"id":g.id,"full_name":g.full_name,"phone_number":g.phone_number,"email":g.email,
+            "relationship":g.relationship,"learners":[{"id":l.student_id,"name":f"{l.student.first_name} {l.student.last_name}","assessment_number":l.student.assessment_number} for l in g.learner_links.select_related("student")]}
+            for g in Guardian.objects.filter(workspace=w).prefetch_related("learner_links__student")])
+    def post(self, request):
+        m=get_request_membership(request); require_admin(m); w=m.workspace
+        try: student=Student.objects.get(pk=request.data.get("student"),workspace=w)
+        except Student.DoesNotExist: raise ValidationError({"student":"Choose a learner in this school."})
+        guardian=Guardian.objects.create(workspace=w,full_name=str(request.data.get("full_name","")).strip(),
+            phone_number=str(request.data.get("phone_number","")).strip(),email=str(request.data.get("email","")).strip(),
+            relationship=str(request.data.get("relationship","")).strip())
+        LearnerGuardian.objects.create(student=student,guardian=guardian,is_primary=bool(request.data.get("is_primary",False)))
+        return Response({"id":guardian.id,"full_name":guardian.full_name},status=201)
+
+
+class TeacherAssignmentsView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        w=get_request_workspace(request); qs=TeacherAssignment.objects.filter(membership__workspace=w).select_related("membership__user","school_class","subject")
+        return Response([{"id":x.id,"teacher_id":x.membership.user_id,"teacher":x.membership.user.username,
+            "class_id":x.school_class_id,"class_name":x.school_class.name,"subject_id":x.subject_id,"subject":x.subject.name} for x in qs])
+    def post(self, request):
+        m=get_request_membership(request); require_admin(m)
+        try:
+            membership=WorkspaceMembership.objects.get(pk=request.data.get("membership"),workspace=m.workspace,role="TEACHER",is_active=True)
+            school_class=SchoolClass.objects.get(pk=request.data.get("school_class"),workspace=m.workspace)
+            subject=Subject.objects.get(pk=request.data.get("subject"),workspace=m.workspace)
+        except (WorkspaceMembership.DoesNotExist,SchoolClass.DoesNotExist,Subject.DoesNotExist):
+            raise ValidationError("Select a teacher, class and learning area from this school.")
+        obj,_=TeacherAssignment.objects.get_or_create(membership=membership,school_class=school_class,subject=subject,defaults={"assigned_by":request.user})
+        return Response({"id":obj.id},status=201)
+
+
+class FinanceView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        w=get_request_workspace(request); accounts=FeeAccount.objects.filter(workspace=w).select_related("student")
+        rows=[]
+        for a in accounts:
+            sums=a.transactions.aggregate(charges=Sum("amount",filter=Q(kind="CHARGE")),payments=Sum("amount",filter=Q(kind="PAYMENT")),credits=Sum("amount",filter=Q(kind="CREDIT")))
+            balance=(sums["charges"] or Decimal("0"))-(sums["payments"] or Decimal("0"))-(sums["credits"] or Decimal("0"))
+            rows.append({"account":a.id,"student":a.student_id,"learner":f"{a.student.first_name} {a.student.last_name}","assessment_number":a.student.assessment_number,"academic_year":a.academic_year,"charges":str(sums["charges"] or 0),"payments":str(sums["payments"] or 0),"balance":str(balance)})
+        return Response(rows)
+    def post(self, request):
+        m=get_request_membership(request); require_admin(m); w=m.workspace
+        try: student=Student.objects.get(pk=request.data.get("student"),workspace=w)
+        except Student.DoesNotExist: raise ValidationError({"student":"Choose a learner in this school."})
+        year=int(request.data.get("academic_year") or date.today().year)
+        account,_=FeeAccount.objects.get_or_create(workspace=w,student=student,academic_year=year)
+        kind=request.data.get("kind"); amount=Decimal(str(request.data.get("amount","0")))
+        if kind not in {"CHARGE","PAYMENT","CREDIT"} or amount<=0: raise ValidationError("Enter a valid transaction type and positive amount.")
+        tx=FeeTransaction.objects.create(account=account,kind=kind,amount=amount,description=str(request.data.get("description","")).strip() or kind.title(),reference=str(request.data.get("reference","")).strip(),transaction_date=request.data.get("date") or date.today(),recorded_by=request.user)
+        return Response({"transaction_id":tx.id,"account_id":account.id},status=201)
+
+
+class AnnouncementView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        w=get_request_workspace(request); qs=Announcement.objects.filter(workspace=w)
+        if get_request_membership(request).role=="PARENT": qs=qs.filter(published=True)
+        return Response([{"id":x.id,"title":x.title,"body":x.body,"target_section":x.target_section,"published":x.published,"created_at":x.created_at} for x in qs])
+    def post(self, request):
+        m=get_request_membership(request); require_admin(m)
+        obj=Announcement.objects.create(workspace=m.workspace,title=str(request.data.get("title","")).strip(),body=str(request.data.get("body","")).strip(),target_section=str(request.data.get("target_section","")).strip(),published=bool(request.data.get("published",False)),published_at=timezone.now() if request.data.get("published") else None,created_by=request.user)
+        return Response({"id":obj.id,"published":obj.published},status=201)
+
+
+class ParentPortalView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        links=LearnerGuardian.objects.filter(guardian__user=request.user,guardian__is_active=True).select_related("student","guardian","student__school_class")
+        data=[]
+        for link in links:
+            student=link.student; w=student.workspace
+            results=AssessmentResult.objects.filter(student=student).select_related("assessment","assessment__subject").order_by("-assessment__assessment_date")[:30]
+            attendance=AttendanceRecord.objects.filter(student=student)
+            data.append({"learner":{"id":student.id,"name":f"{student.first_name} {student.last_name}","assessment_number":student.assessment_number,"class":student.school_class.name},
+                "assessments":[{"title":r.assessment.title,"learning_area":r.assessment.subject.name,"date":r.assessment.assessment_date,"score":str(r.score),"maximum":str(r.assessment.maximum_score)} for r in results],
+                "attendance":{"marked":attendance.count(),"present":attendance.filter(status="PRESENT").count(),"absent":attendance.filter(status="ABSENT").count()}})
+        return Response({"children":data})
+
+
+class LearnerReportView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request, student_id):
+        w=get_request_workspace(request)
+        try: student=Student.objects.select_related("school_class").get(pk=student_id,workspace=w)
+        except Student.DoesNotExist: raise ValidationError("Learner not found in this school.")
+        results=AssessmentResult.objects.filter(student=student).select_related("assessment__subject","assessment__grading_scale").order_by("assessment__academic_year","assessment__term","assessment__assessment_date")
+        response=HttpResponse(content_type="text/csv")
+        response["Content-Disposition"]=f'attachment; filename="shulepulse-learner-{student.assessment_number}.csv"'
+        writer=csv.writer(response); writer.writerow(["Learner","Assessment number","Class","Assessment","Learning area","Year","Term","Score","Maximum","Percentage"])
+        for r in results:
+            pct=(r.score/r.assessment.maximum_score*100) if r.assessment.maximum_score else 0
+            writer.writerow([f"{student.first_name} {student.last_name}",student.assessment_number,student.school_class.name,r.assessment.title,r.assessment.subject.name,r.assessment.academic_year,r.assessment.term,r.score,r.assessment.maximum_score,round(float(pct),2)])
+        return response
