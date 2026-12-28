@@ -6,7 +6,7 @@ type Learner = { id:number; assessment_number:string; first_name:string; last_na
 type Subject = { id:number; code:string; name:string; is_active:boolean };
 type Band = { id:number; label:string; minimum_score:string; maximum_score:string; description:string };
 type Scale = { id:number; name:string; scale_type:string; bands:Band[] };
-type Assessment = { id:number; title:string; school_class:number; class_name:string; subject:number; subject_name:string; grading_scale:number; grading_scale_name:string; academic_year:number; term:string; assessment_date:string; maximum_score:string; result_count:number };
+type Assessment = { id:number; title:string; school_class:number; class_name:string; subject:number; subject_name:string; grading_scale:number; grading_scale_name:string; academic_year:number; term:string; assessment_date:string; maximum_score:string; result_count:number; submission_status:"DRAFT"|"SUBMITTED"|"APPROVED"|"REOPENED"; submitted_at:string|null };
 type Result = { id:number; student:number; student_name:string; assessment_number:string; score:string; percentage:string; grade:string|null; grade_description:string|null };
 type Submission = { status:"DRAFT"|"SUBMITTED"|"APPROVED"|"REOPENED"; submitted_at:string|null; reviewed_at:string|null; administrator_note:string; marks_count:number };
 
@@ -46,7 +46,7 @@ export default function Assessments({token,workspaceId,isAdmin,classes,learners,
  async function chooseAssessment(id:string){
   setSelected(id);setResults([]);setMarks({});setError("");setNotice("");
   if(!id)return;
-  try{const data=await api<Result[]>("/assessments/"+id+"/results/");setResults(data);setMarks(Object.fromEntries(data.map(r=>[r.student,String(r.score)])));}
+  try{const [data,status]=await Promise.all([api<Result[]>("/assessments/"+id+"/results/"),api<Submission>("/assessments/"+id+"/submission/")]);setResults(data);setSubmission(status);setMarks(Object.fromEntries(data.map(r=>[r.student,String(r.score)])));}
   catch(e){setError(e instanceof Error?e.message:"Could not load marks.");}
  }
  async function createAssessment(e:FormEvent){
@@ -76,7 +76,7 @@ export default function Assessments({token,workspaceId,isAdmin,classes,learners,
   const submitted=Object.entries(marks).filter(([,score])=>score.trim()!=="").map(([student,score])=>({student:Number(student),score:Number(score)}));
   if(!submitted.length){setError("Enter at least one learner mark before saving.");return;}
   setSaving(true);setError("");setNotice("");
-  try{const saved=await api<Result[]>("/assessments/"+activeAssessment.id+"/results/",{method:"POST",body:JSON.stringify({results:submitted})});setResults(saved);setMarks(Object.fromEntries(saved.map(r=>[r.student,String(r.score)])));setNotice("Marks saved. Grades and percentages have been calculated.");await loadAssessments();}
+  try{const saved=await api<Result[]>("/assessments/"+activeAssessment.id+"/results/",{method:"POST",body:JSON.stringify({results:submitted})});setResults(saved);setMarks(Object.fromEntries(saved.map(r=>[r.student,String(r.score)])));setNotice("Marks saved. Grades and percentages have been calculated.");await loadAssessments();const status=await api<Submission>("/assessments/"+activeAssessment.id+"/submission/");setSubmission(status);}
   catch(e){setError(e instanceof Error?e.message:"Could not save marks.");}
   finally{setSaving(false);}
  }
@@ -111,6 +111,6 @@ export default function Assessments({token,workspaceId,isAdmin,classes,learners,
     {results.length>0&&<p className="form-hint">Last saved: {results.length} learner result(s). Grades shown above are calculated from the selected grading scale.</p>}
    </>}
   </section>
-  <section className="panel"><h2>Assessment register</h2><div className="table-scroll"><table><thead><tr><th>ASSESSMENT</th><th>CLASS</th><th>SUBJECT</th><th>TERM</th><th>DATE</th><th>MARKS</th></tr></thead><tbody>{assessments.map(a=><tr key={a.id}><td>{a.title}</td><td>{a.class_name}</td><td>{a.subject_name}</td><td>{a.term.replace("_"," ")}</td><td>{a.assessment_date}</td><td>{a.result_count}</td></tr>)}{!assessments.length&&<tr><td colSpan={6} className="empty">{loading?"Loading assessments…":"No assessments created yet."}</td></tr>}</tbody></table></div></section>
+  <section className="panel"><h2>Assessment register</h2><div className="table-scroll"><table><thead><tr><th>ASSESSMENT</th><th>CLASS</th><th>SUBJECT</th><th>TERM</th><th>DATE</th><th>MARKS</th><th>STATUS</th></tr></thead><tbody>{assessments.map(a=><tr key={a.id}><td>{a.title}</td><td>{a.class_name}</td><td>{a.subject_name}</td><td>{a.term.replace("_"," ")}</td><td>{a.assessment_date}</td><td>{a.result_count}</td><td>{a.submission_status}</td></tr>)}{!assessments.length&&<tr><td colSpan={6} className="empty">{loading?"Loading assessments…":"No assessments created yet."}</td></tr>}</tbody></table></div></section>
  </div>;
 }
