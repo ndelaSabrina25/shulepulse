@@ -1,14 +1,16 @@
 from django.db import transaction
+from django.db.models import Q
 from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from .models import Assessment, AssessmentResult, Student
+from .extended_models import TeacherAssignment
 from .assessment_serializers import (
     AssessmentSerializer, AssessmentResultSerializer, BulkMarksItemSerializer,
 )
-from .tenancy import get_request_workspace
+from .tenancy import get_request_membership, get_request_workspace
 
 
 class AssessmentViewSet(viewsets.ModelViewSet):
@@ -20,11 +22,35 @@ class AssessmentViewSet(viewsets.ModelViewSet):
     ordering = ["-assessment_date", "title"]
 
     def get_queryset(self):
-        return Assessment.objects.select_related(
+        membership = get_request_membership(self.request)
+        queryset = Assessment.objects.select_related(
             "school_class", "subject", "grading_scale"
-        ).prefetch_related("results").filter(
-            school_class__workspace=get_request_workspace(self.request)
+        ).prefetch_related("results").filter(school_class__workspace=membership.workspace)
+        if membership.role == "TEACHER":
+            allowed = Q(pk__in=[])
+            for assignment in TeacherAssignment.objects.filter(membership=membership):
+                allowed |= Q(school_class=assignment.school_class, subject=assignment.subject)
+            queryset = queryset.filter(allowed)
+        return queryset
+
+    def _check_teacher_assignment(self, school_class, subject):
+        membership = get_request_membership(self.request)
+        if membership.role == "TEACHER" and not TeacherAssignment.objects.filter(
+            membership=membership, school_class=school_class, subject=subject
+        ).exists():
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You can only manage assessments for your assigned classes and learning areas.")
+
+    def perform_create(self, serializer):
+        self._check_teacher_assignment(serializer.validated_data["school_class"], serializer.validated_data["subject"])
+        serializer.save()
+
+    def perform_update(self, serializer):
+        self._check_teacher_assignment(
+            serializer.validated_data.get("school_class", serializer.instance.school_class),
+            serializer.validated_data.get("subject", serializer.instance.subject),
         )
+        serializer.save()
 
     @action(detail=True, methods=["get", "post"], url_path="results")
     def results(self, request, pk=None):
