@@ -230,7 +230,7 @@ class EducationSectionsTests(APITestCase):
         self.client.force_authenticate(owner)
         response = self.client.post(
             reverse("workspace-teachers", args=[workspace.id]),
-            {"username": "new-teacher", "email": "teacher@example.com"},
+            {"username": "new-teacher", "email": "teacher@example.com", "first_name": "Jane", "last_name": "Doe"},
             format="json",
         )
         self.assertEqual(response.status_code, 201, response.data)
