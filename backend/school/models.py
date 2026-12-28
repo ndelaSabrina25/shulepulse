@@ -1,18 +1,27 @@
-"""Core school data models. More academic models will follow."""
+"""School, learner and configurable academic grading models."""
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
 
 
 class SchoolClass(models.Model):
-    name = models.CharField(max_length=80, unique=True)
+    name = models.CharField(max_length=80)
     academic_year = models.PositiveSmallIntegerField()
     stream = models.CharField(max_length=30, blank=True)
 
     class Meta:
         ordering = ["academic_year", "name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name", "academic_year", "stream"],
+                name="unique_class_year_stream",
+            )
+        ]
         verbose_name_plural = "classes"
 
     def __str__(self):
-        return f"{self.name} ({self.academic_year})"
+        suffix = f" {self.stream}" if self.stream else ""
+        return f"{self.name}{suffix} ({self.academic_year})"
 
 
 class Student(models.Model):
@@ -30,3 +39,158 @@ class Student(models.Model):
 
     def __str__(self):
         return f"{self.admission_number} — {self.first_name} {self.last_name}"
+
+
+class Subject(models.Model):
+    code = models.CharField(max_length=20, unique=True)
+    name = models.CharField(max_length=100, unique=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.code})"
+
+
+class GradingScale(models.Model):
+    """A named grading scheme that a school can configure and reuse."""
+    class ScaleType(models.TextChoices):
+        CBE = "CBE_8", "CBE eight-level"
+        LETTER = "LETTER_A_E", "Traditional A–E"
+        CUSTOM = "CUSTOM", "Custom"
+
+    name = models.CharField(max_length=100, unique=True)
+    scale_type = models.CharField(
+        max_length=20, choices=ScaleType.choices, default=ScaleType.CUSTOM
+    )
+    description = models.TextField(blank=True)
+    minimum_score = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    maximum_score = models.DecimalField(max_digits=5, decimal_places=2, default=100)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(minimum_score__gte=0) & Q(maximum_score__lte=100)
+                & Q(minimum_score__lt=models.F("maximum_score")),
+                name="valid_grading_scale_limits",
+            )
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class GradeBand(models.Model):
+    """One score interval and its grade/competency label within a scale."""
+    grading_scale = models.ForeignKey(
+        GradingScale, on_delete=models.CASCADE, related_name="bands"
+    )
+    label = models.CharField(max_length=30, help_text="Example: EE1, A, or Excellent")
+    minimum_score = models.DecimalField(max_digits=5, decimal_places=2)
+    maximum_score = models.DecimalField(max_digits=5, decimal_places=2)
+    description = models.CharField(max_length=180, blank=True)
+    points = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-minimum_score", "order"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["grading_scale", "label"], name="unique_grade_label_per_scale"
+            ),
+            models.CheckConstraint(
+                condition=Q(minimum_score__gte=0)
+                & Q(maximum_score__lte=100)
+                & Q(minimum_score__lte=models.F("maximum_score")),
+                name="valid_grade_band_limits",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.minimum_score > self.maximum_score:
+            raise ValidationError("Minimum score cannot exceed maximum score.")
+        if self.grading_scale_id:
+            overlaps = GradeBand.objects.filter(
+                grading_scale_id=self.grading_scale_id,
+                minimum_score__lte=self.maximum_score,
+                maximum_score__gte=self.minimum_score,
+            ).exclude(pk=self.pk)
+            if overlaps.exists():
+                raise ValidationError("This score interval overlaps another band in the same scale.")
+
+    def __str__(self):
+        return (
+            f"{self.label}: {self.minimum_score}–{self.maximum_score}% "
+            f"({self.grading_scale.name})"
+        )
+
+
+class Assessment(models.Model):
+    class Term(models.TextChoices):
+        TERM_1 = "TERM_1", "Term 1"
+        TERM_2 = "TERM_2", "Term 2"
+        TERM_3 = "TERM_3", "Term 3"
+
+    title = models.CharField(max_length=120)
+    school_class = models.ForeignKey(
+        SchoolClass, on_delete=models.PROTECT, related_name="assessments"
+    )
+    subject = models.ForeignKey(Subject, on_delete=models.PROTECT, related_name="assessments")
+    grading_scale = models.ForeignKey(
+        GradingScale, on_delete=models.PROTECT, related_name="assessments"
+    )
+    academic_year = models.PositiveSmallIntegerField()
+    term = models.CharField(max_length=10, choices=Term.choices)
+    assessment_date = models.DateField()
+    maximum_score = models.DecimalField(max_digits=7, decimal_places=2, default=100)
+
+    class Meta:
+        ordering = ["-assessment_date", "title"]
+
+    def clean(self):
+        super().clean()
+        if self.maximum_score <= 0:
+            raise ValidationError({"maximum_score": "Maximum score must be greater than zero."})
+
+    def __str__(self):
+        return f"{self.title} — {self.subject.name} — {self.school_class}"
+
+
+class AssessmentResult(models.Model):
+    assessment = models.ForeignKey(
+        Assessment, on_delete=models.CASCADE, related_name="results"
+    )
+    student = models.ForeignKey(
+        Student, on_delete=models.PROTECT, related_name="assessment_results"
+    )
+    score = models.DecimalField(max_digits=7, decimal_places=2)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["assessment", "student"], name="one_result_per_student_assessment"
+            ),
+            models.CheckConstraint(condition=Q(score__gte=0), name="assessment_score_nonnegative"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.assessment_id and self.score > self.assessment.maximum_score:
+            raise ValidationError({"score": "Score cannot exceed the assessment maximum."})
+        if self.assessment_id and self.student_id:
+            if self.student.school_class_id != self.assessment.school_class_id:
+                raise ValidationError({"student": "Learner must belong to the assessment class."})
+
+    @property
+    def percentage(self):
+        if not self.assessment_id or not self.assessment.maximum_score:
+            return None
+        return (self.score / self.assessment.maximum_score) * 100
+
+    def __str__(self):
+        return f"{self.student} — {self.assessment}: {self.score}"
