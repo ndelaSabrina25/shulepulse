@@ -28,7 +28,7 @@ class AssessmentViewSet(viewsets.ModelViewSet):
             results = assessment.results.select_related("student", "assessment__grading_scale")
             return Response(AssessmentResultSerializer(results, many=True).data)
 
-        incoming = request.data.get("results", request.data)
+        incoming = request.data.get("results", []) if isinstance(request.data, dict) else request.data
         if not isinstance(incoming, list):
             raise ValidationError({"results": "Submit a list of learner marks."})
         serializer = BulkMarksItemSerializer(data=incoming, many=True)
