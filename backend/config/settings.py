@@ -4,6 +4,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from django.core.exceptions import ImproperlyConfigured
+from corsheaders.defaults import default_headers
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR.parent / ".env")
@@ -110,6 +111,8 @@ CORS_ALLOWED_ORIGINS = [
     ).split(",")
     if origin.strip()
 ]
+# The frontend sends this custom header to identify the active school workspace.
+CORS_ALLOW_HEADERS = [*default_headers, "x-workspace-id"]
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
     for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",")
