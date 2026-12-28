@@ -1,7 +1,12 @@
-from rest_framework import filters, viewsets
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.utils.crypto import get_random_string
+from rest_framework import filters, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from .models import GradingScale, SchoolClass, Student, Subject, Workspace, WorkspaceMembership
 from .serializers import (
     GradingScaleSerializer, SchoolClassSerializer, StudentSerializer,
@@ -75,3 +80,46 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
         if membership.role not in {"OWNER", "ADMIN"}:
             raise PermissionDenied("Only school owners and administrators can change workspace settings.")
         return super().partial_update(request, *args, **kwargs)
+
+    @action(detail=True, methods=["get", "post"], url_path="teachers")
+    def teachers(self, request, pk=None):
+        workspace = self.get_object()
+        membership = WorkspaceMembership.objects.filter(
+            workspace=workspace, user=request.user, is_active=True
+        ).first()
+        if not membership or membership.role not in {"OWNER", "ADMIN"}:
+            raise PermissionDenied("Only school owners and administrators can manage teacher accounts.")
+
+        if request.method == "GET":
+            teachers = WorkspaceMembership.objects.filter(
+                workspace=workspace, is_active=True, role="TEACHER"
+            ).select_related("user").order_by("user__username")
+            return Response([
+                {"id": item.user_id, "username": item.user.username, "email": item.user.email}
+                for item in teachers
+            ])
+
+        username = str(request.data.get("username", "")).strip()
+        email = str(request.data.get("email", "")).strip()
+        if not username:
+            raise ValidationError({"username": "Enter a username for the teacher."})
+        User = get_user_model()
+        if User.objects.filter(username__iexact=username).exists():
+            raise ValidationError({"username": "This username is already in use."})
+
+        temporary_password = get_random_string(16)
+        with transaction.atomic():
+            teacher = User.objects.create_user(
+                username=username, email=email, password=temporary_password
+            )
+            WorkspaceMembership.objects.create(
+                workspace=workspace, user=teacher,
+                role=WorkspaceMembership.Role.TEACHER,
+            )
+        return Response({
+            "id": teacher.id,
+            "username": teacher.username,
+            "email": teacher.email,
+            "temporary_password": temporary_password,
+            "message": "Give this temporary password to the teacher securely. Email delivery is not configured.",
+        }, status=status.HTTP_201_CREATED)
