@@ -15,6 +15,7 @@ export default function App() {
  const [page,setPage]=useState<Page>("Overview"),[user,setUser]=useState(""),[pass,setPass]=useState(""),[token,setToken]=useState("");
  const [error,setError]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[menu,setMenu]=useState(false),[query,setQuery]=useState(""),[isParent,setIsParent]=useState(false);
  const [learners,setLearners]=useState<Learner[]>([]),[classes,setClasses]=useState<SchoolClass[]>([]),[subjects,setSubjects]=useState<Subject[]>([]),[workspaces,setWorkspaces]=useState<Workspace[]>([]);
+ const [selectedWorkspaceId,setSelectedWorkspaceId]=useState("");
  const [workspaceName,setWorkspaceName]=useState(""),[selectedSections,setSelectedSections]=useState<string[]>(["PRIMARY"]);
  const [lf,setLf]=useState({assessment_number:"",first_name:"",last_name:"",school_class:"",date_admitted:new Date().toISOString().slice(0,10),is_active:true});
  const [cf,setCf]=useState({grade:"1",academic_year:String(new Date().getFullYear()),stream:""});
@@ -22,10 +23,10 @@ export default function App() {
  const [teachers,setTeachers]=useState<{id:number;username:string;email:string}[]>([]),[teacherUsername,setTeacherUsername]=useState(""),[teacherEmail,setTeacherEmail]=useState(""),[temporaryPassword,setTemporaryPassword]=useState("");
 
  const request=useCallback(async <T,>(path:string,options:RequestInit={}):Promise<T>=>{
-  const response=await fetch(API+path,{...options,headers:{"Content-Type":"application/json",...(token?{Authorization:"Basic "+token}:{}),...options.headers}});
+  const response=await fetch(API+path,{...options,headers:{"Content-Type":"application/json",...(token?{Authorization:"Basic "+token}:{}),...(selectedWorkspaceId?{"X-Workspace-ID":selectedWorkspaceId}:{}),...options.headers}});
   if(!response.ok){let detail="Request failed ("+response.status+")";try{const data=await response.json();detail=Object.entries(data).map(([k,v])=>k+": "+String(Array.isArray(v)?v.join(", "):v)).join(" · ")||detail;}catch{}throw new Error(detail);}
   if(response.status===204)return undefined as T;return response.json() as Promise<T>;
- },[token]);
+ },[token,selectedWorkspaceId]);
  const refresh=useCallback(async()=>{if(!token||isParent)return;setBusy(true);setError("");try{const values=await Promise.all([request<Learner[]>("/learners/"),request<SchoolClass[]>("/classes/"),request<Subject[]>("/subjects/"),request<Workspace[]>("/workspaces/")]);setLearners(values[0]);setClasses(values[1]);setSubjects(values[2]);setWorkspaces(values[3]);if(values[3].length)setSelectedSections(values[3][0].sections);if(values[3][0]&&["OWNER","ADMIN"].includes(values[3][0].role||""))setTeachers(await request<{id:number;username:string;email:string}[]>(`/workspaces/${values[3][0].id}/teachers/`));else setTeachers([]);}catch(e){setError(e instanceof Error?e.message:"Unable to load records.");}finally{setBusy(false);}},[request,token,isParent]);
  useEffect(()=>{if(token&&!isParent)void refresh();},[token,refresh,isParent]);
  async function login(e:FormEvent){e.preventDefault();setBusy(true);setError("");const encoded=btoa(user+":"+pass);try{const res=await fetch(API+"/classes/",{headers:{Authorization:"Basic "+encoded}});if(res.ok){setIsParent(false);setToken(encoded);setPass("");return;}if(res.status===403){const parent=await fetch(API+"/parent-portal/",{headers:{Authorization:"Basic "+encoded}});if(parent.ok){setIsParent(true);setPage("Parent Portal");setToken(encoded);setPass("");return;}}throw new Error(res.status===401?"Invalid username or password.": "This account cannot access a school workspace or parent portal.");}catch(e){setError(e instanceof Error?e.message:"Connection failed.");}finally{setBusy(false);}}
