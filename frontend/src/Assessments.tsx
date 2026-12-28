@@ -111,6 +111,6 @@ export default function Assessments({token,workspaceId,isAdmin,classes,learners,
     {results.length>0&&<p className="form-hint">Last saved: {results.length} learner result(s). Grades shown above are calculated from the selected grading scale.</p>}
    </>}
   </section>
-  <section className="panel"><h2>Assessment register</h2><div className="table-scroll"><table><thead><tr><th>ASSESSMENT</th><th>CLASS</th><th>SUBJECT</th><th>TERM</th><th>DATE</th><th>MARKS</th><th>STATUS</th></tr></thead><tbody>{assessments.map(a=><tr key={a.id}><td>{a.title}</td><td>{a.class_name}</td><td>{a.subject_name}</td><td>{a.term.replace("_"," ")}</td><td>{a.assessment_date}</td><td>{a.result_count}</td><td>{a.submission_status}</td></tr>)}{!assessments.length&&<tr><td colSpan={6} className="empty">{loading?"Loading assessments…":"No assessments created yet."}</td></tr>}</tbody></table></div></section>
+  <section className="panel"><h2>Assessment register</h2><div className="table-scroll"><table><thead><tr><th>ASSESSMENT</th><th>CLASS</th><th>SUBJECT</th><th>TERM</th><th>DATE</th><th>MARKS</th><th>STATUS</th></tr></thead><tbody>{assessments.map(a=><tr key={a.id}><td>{a.title}</td><td>{a.class_name}</td><td>{a.subject_name}</td><td>{a.term.replace("_"," ")}</td><td>{a.assessment_date}</td><td>{a.result_count}</td><td>{a.submission_status}</td></tr>)}{!assessments.length&&<tr><td colSpan={7} className="empty">{loading?"Loading assessments…":"No assessments created yet."}</td></tr>}</tbody></table></div></section>
  </div>;
 }
