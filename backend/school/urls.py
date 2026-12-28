@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from .views import (
     GradingScaleListView, SchoolClassViewSet, StudentViewSet, SubjectViewSet,
-    WorkspaceViewSet,
+    WorkspaceViewSet, SchoolRegistrationView,
 )
 from .assessment_views import AssessmentViewSet
 from .feature_views import (
@@ -20,6 +20,7 @@ router.register("assessments", AssessmentViewSet, basename="assessment")
 router.register("workspaces", WorkspaceViewSet, basename="workspace")
 
 urlpatterns = [
+    path("register-school/", SchoolRegistrationView.as_view(), name="register-school"),
     path("grading-scales/", GradingScaleListView.as_view(), name="grading-scale-list"),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("analytics/", AnalyticsView.as_view(), name="analytics"),
