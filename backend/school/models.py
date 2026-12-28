@@ -299,3 +299,7 @@ class AssessmentResult(models.Model):
 
     def __str__(self):
         return f"{self.student} — {self.assessment}: {self.score}"
+
+
+# Register additional CBE and school-management models with Django.
+from . import extended_models as _extended_models  # noqa: E402,F401
