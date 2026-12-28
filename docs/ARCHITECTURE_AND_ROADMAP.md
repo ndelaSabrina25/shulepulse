@@ -4,15 +4,9 @@
 
 - Launch the web platform and Android application as coordinated products.
 - Android app audiences: school administrators and teachers.
-- Subscription audiences: schools and individual teachers.
-- Subscription collection method: M-Pesa.
-- School sections and monthly pricing:
-  - Primary: Grades 1–6.
-  - Junior Secondary: Grades 7–9.
-  - Senior Secondary: Grades 10–12.
-  - One selected section: KSh 300/month.
-  - Two or three selected sections: KSh 500/month.
-- Individual teacher pricing is a separate plan and must be confirmed before checkout is enabled.
+- Subscription and payment features are deliberately excluded from the first release.
+- Do not show subscription prices, payment prompts, checkout or subscription access restrictions in the first-release user experience.
+- Keep the codebase modular so subscriptions can be introduced in a later release without disrupting school records.
 
 ## Product capabilities
 
@@ -22,7 +16,7 @@
 - Configure academic years, terms, assessments and grading scales.
 - Review marks, class/subject summaries, learner progress and performance trends.
 - Generate downloadable learner report forms and school-level reports.
-- Manage subscription status and payment history.
+- Manage staff accounts, roles and school settings; subscription management is deferred.
 
 ### Teacher workspace
 - Access only the school/classes assigned to the teacher.
@@ -50,38 +44,15 @@ Before real schools or learner information are onboarded:
 
 The current prototype's academic endpoints are authenticated but are not yet fully tenant-isolated. Do not use it with real learner data until the above work is complete.
 
-## M-Pesa subscription payment design
-
-Use Safaricom Daraja STK Push for the customer payment request, subject to successful merchant onboarding and production credentials.
-
-1. A signed-in workspace owner chooses a published subscription plan and enters the M-Pesa phone number.
-2. The backend creates a pending payment record with a unique internal reference and expected amount.
-3. The backend requests an STK Push using credentials held only in server environment variables.
-4. The customer confirms the prompt on their phone.
-5. Safaricom sends the asynchronous callback to a public HTTPS endpoint.
-6. The backend validates the callback structure, matches the checkout/request reference, amount, currency and transaction identifiers, and records the result idempotently.
-7. Only a verified successful payment activates or extends the subscription.
-8. Failed, cancelled, timed-out or duplicate callbacks must never activate a subscription.
-9. The payment provider's merchant settlement configuration must direct collections to the owner's designated Equity Bank account. This is configured with the provider/bank, not by exposing bank details in the application.
-
-Required configuration will be supplied through server-side environment variables, never committed to Git:
-- Daraja environment (sandbox or production)
-- Consumer key and consumer secret
-- Business short code / till or paybill identifier
-- Lipa Na M-Pesa passkey
-- Callback URL and any provider-required account/reference settings
-
-Do not enable live checkout until Safaricom merchant onboarding, callback HTTPS hosting, credential setup, callback verification and end-to-end sandbox tests are complete. Do not trust a browser redirect or the phone prompt alone as proof of payment.
-
 ## Suggested delivery sequence
 
 1. Complete tenant isolation and role-based access in Django.
 2. Add secure API authentication for browser and Android clients.
-3. Implement subscription checkout, pending payment records, Daraja STK Push and verified callbacks.
-4. Build the Android app against the secured API.
-5. Complete analytics, report forms, exports and parent-facing features.
-6. Run security, privacy, backup, payment reconciliation and production deployment checks.
+3. Complete the web application: learner records, classes, subjects, marks entry, analytics and downloadable reports.
+4. Build the Android app for administrators and teachers against the same secured API.
+5. Complete mobile testing, security, privacy, backups and production deployment checks.
+6. Revisit subscription and payment features only after the first release is stable.
 
 ## Important implementation boundary
 
-This document records the agreed architecture. It does not mean that Daraja credentials, merchant settlement, live payments, Android distribution or production hosting have already been configured.
+This document records the agreed first-release scope. Subscription and payment integration are deferred; no Daraja credentials or live payment flows are part of this release. Android distribution and production hosting are also not yet configured.
