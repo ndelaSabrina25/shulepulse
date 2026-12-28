@@ -217,11 +217,11 @@ class SchoolRegistrationView(APIView):
                 send_mail(
                     subject=f"New school registered: {workspace.name}",
                     message=(
-                        f"A new school has registered on ShulePulse.\\n\\n"
-                        f"School: {workspace.name}\\n"
-                        f"Administrator: {owner.get_full_name() or owner.username}\\n"
-                        f"Username: {owner.username}\\n"
-                        f"Email: {owner.email}\\n"
+                        f"A new school has registered on ShulePulse.\n\n"
+                        f"School: {workspace.name}\n"
+                        f"Administrator: {owner.get_full_name() or owner.username}\n"
+                        f"Username: {owner.username}\n"
+                        f"Email: {owner.email}\n"
                         f"Registration ID: {workspace.id}"
                     ),
                     from_email=settings.DEFAULT_FROM_EMAIL,
@@ -231,9 +231,9 @@ class SchoolRegistrationView(APIView):
             send_mail(
                 subject=f"Welcome to ShulePulse — {workspace.name}",
                 message=(
-                    f"Hello {owner.first_name or owner.username},\\n\\n"
+                    f"Hello {owner.first_name or owner.username},\n\n"
                     f"Your school workspace for {workspace.name} has been created successfully. "
-                    f"You can now sign in using your username and password.\\n\\n"
+                    f"You can now sign in using your username and password.\n\n"
                     f"ShulePulse"
                 ),
                 from_email=settings.DEFAULT_FROM_EMAIL,
@@ -268,10 +268,10 @@ class PasswordResetRequestView(APIView):
                 send_mail(
                     subject="Reset your ShulePulse password",
                     message=(
-                        f"Hello {user.first_name or user.username},\\n\\n"
+                        f"Hello {user.first_name or user.username},\n\n"
                         f"We received a request to reset your ShulePulse password. "
-                        f"Use this secure link within {settings.PASSWORD_RESET_TIMEOUT // 60} minutes:\\n"
-                        f"{reset_url}\\n\\n"
+                        f"Use this secure link within {settings.PASSWORD_RESET_TIMEOUT // 60} minutes:\n"
+                        f"{reset_url}\n\n"
                         "If you did not request this, you can ignore this email."
                     ),
                     from_email=settings.DEFAULT_FROM_EMAIL,
