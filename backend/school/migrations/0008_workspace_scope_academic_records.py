@@ -10,11 +10,23 @@ def attach_existing_records_to_workspace(apps, schema_editor):
     SchoolClass = apps.get_model("school", "SchoolClass")
     Student = apps.get_model("school", "Student")
     Subject = apps.get_model("school", "Subject")
-    Assessment = apps.get_model("school", "Assessment")
     User = apps.get_model(*settings.AUTH_USER_MODEL.split("."))
     db = schema_editor.connection.alias
 
-    workspace = Workspace.objects.using(db).order_by("id").first()
+    existing_workspaces = Workspace.objects.using(db).order_by("id")
+    workspace_count = existing_workspaces.count()
+    has_unassigned_records = (
+        SchoolClass.objects.using(db).filter(workspace__isnull=True).exists()
+        or Student.objects.using(db).filter(workspace__isnull=True).exists()
+        or Subject.objects.using(db).filter(workspace__isnull=True).exists()
+    )
+    if workspace_count > 1 and has_unassigned_records:
+        raise RuntimeError(
+            "More than one workspace exists alongside unassigned academic records. "
+            "Assign those records to their correct workspace before applying this migration."
+        )
+
+    workspace = existing_workspaces.first()
     if workspace is None:
         workspace = Workspace.objects.using(db).create(
             name="My School",
@@ -28,13 +40,19 @@ def attach_existing_records_to_workspace(apps, schema_editor):
     Subject.objects.using(db).filter(workspace__isnull=True).update(workspace_id=workspace.id)
 
     users = User.objects.using(db).filter(is_active=True).order_by("-is_superuser", "-is_staff", "id")
-    if not Membership.objects.using(db).filter(workspace_id=workspace.id).exists():
-        for index, user in enumerate(users):
-            role = "OWNER" if index == 0 else ("ADMIN" if user.is_staff else "TEACHER")
-            Membership.objects.using(db).get_or_create(
-                workspace_id=workspace.id, user_id=user.id,
-                defaults={"role": role, "is_active": True},
-            )
+    owner_assigned = Membership.objects.using(db).filter(
+        workspace_id=workspace.id, role="OWNER"
+    ).exists()
+    for index, user in enumerate(users):
+        if Membership.objects.using(db).filter(workspace_id=workspace.id, user_id=user.id).exists():
+            continue
+        role = "OWNER" if not owner_assigned and index == 0 else ("ADMIN" if user.is_staff else "TEACHER")
+        Membership.objects.using(db).get_or_create(
+            workspace_id=workspace.id, user_id=user.id,
+            defaults={"role": role, "is_active": True},
+        )
+        if role == "OWNER":
+            owner_assigned = True
 
 
 class Migration(migrations.Migration):
