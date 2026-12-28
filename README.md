@@ -23,6 +23,20 @@ Schools can maintain multiple grading scales rather than being forced to use one
 - **Traditional A–E:** A, A-, B+, B, B-, C+, C, C-, D+, D, D- and E.
 - **Custom:** any school-defined labels and score intervals.
 
+The confirmed CBE eight-level boundaries are:
+
+| Level | Score |
+|---|---:|
+| EE1 | 90–100 |
+| EE2 | 75–89 |
+| ME1 | 58–74 |
+| ME2 | 41–57 |
+| AE1 | 31–40 |
+| AE2 | 21–30 |
+| BE1 | 11–20 |
+| BE2 | 0–10 |
+
+
 Two A–E scales supplied for this project are automatically created when migrations are run:
 
 **Science and Mathematics**
