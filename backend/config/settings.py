@@ -135,9 +135,11 @@ if not DEBUG:
 # Production uses SMTP credentials supplied through hosting environment variables.
 EMAIL_BACKEND = os.getenv(
     "DJANGO_EMAIL_BACKEND",
-    "django.core.mail.backends.console.EmailBackend" if DEBUG
-    else "django.core.mail.backends.smtp.EmailBackend",
+    "anymail.backends.resend.EmailBackend" if os.getenv("RESEND_API_KEY")
+    else ("django.core.mail.backends.console.EmailBackend" if DEBUG
+          else "django.core.mail.backends.smtp.EmailBackend"),
 )
+ANYMAIL = {"RESEND_API_KEY": os.getenv("RESEND_API_KEY", "")}
 EMAIL_HOST = os.getenv("EMAIL_HOST", "")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
