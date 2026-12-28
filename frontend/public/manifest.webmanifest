@@ -1,0 +1,11 @@
+{
+  "name": "ShulePulse School Management",
+  "short_name": "ShulePulse",
+  "description": "CBE-focused school management and learner analytics for Kenyan schools.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#102b52",
+  "icons": [{"src":"./shulepulse-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
