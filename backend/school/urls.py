@@ -8,7 +8,8 @@ from .assessment_views import AssessmentViewSet
 from .feature_views import (
     DashboardView, AnalyticsView, StrandsView, SubStrandsView, LearnerProgressView,
     AttendanceView, GuardianView, TeacherAssignmentsView, FinanceView,
-    AnnouncementView, ParentPortalView, LearnerReportView,
+    AnnouncementView, ParentPortalView, LearnerReportView, GuardianInviteView,
+    CommunicationQueueView, ClassReportView,
 )
 
 router = DefaultRouter()
@@ -27,10 +28,13 @@ urlpatterns = [
     path("learner-progress/", LearnerProgressView.as_view(), name="learner-progress"),
     path("attendance/", AttendanceView.as_view(), name="attendance"),
     path("guardians/", GuardianView.as_view(), name="guardians"),
+    path("guardians/<int:guardian_id>/invite/", GuardianInviteView.as_view(), name="guardian-invite"),
     path("teacher-assignments/", TeacherAssignmentsView.as_view(), name="teacher-assignments"),
     path("finance/accounts/", FinanceView.as_view(), name="finance-accounts"),
     path("announcements/", AnnouncementView.as_view(), name="announcements"),
+    path("communications/queue/", CommunicationQueueView.as_view(), name="communication-queue"),
     path("parent-portal/", ParentPortalView.as_view(), name="parent-portal"),
     path("reports/learners/<int:student_id>/", LearnerReportView.as_view(), name="learner-report"),
+    path("reports/classes/<int:class_id>/", ClassReportView.as_view(), name="class-report"),
     path("", include(router.urls)),
 ]
