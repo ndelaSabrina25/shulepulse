@@ -13,6 +13,8 @@ type Page = "Overview"|"Learners"|"Classes & streams"|"Subjects"|"Assessments & 
 
 export default function App() {
  const [page,setPage]=useState<Page>("Overview"),[user,setUser]=useState(""),[pass,setPass]=useState(""),[token,setToken]=useState("");
+ const [authMode,setAuthMode]=useState<"login"|"register">("login");
+ const [registration,setRegistration]=useState({school_name:"",first_name:"",last_name:"",username:"",email:"",password:"",confirm_password:""});
  const [error,setError]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[menu,setMenu]=useState(false),[query,setQuery]=useState(""),[isParent,setIsParent]=useState(false);
  const [learners,setLearners]=useState<Learner[]>([]),[classes,setClasses]=useState<SchoolClass[]>([]),[subjects,setSubjects]=useState<Subject[]>([]),[workspaces,setWorkspaces]=useState<Workspace[]>([]);
  const [selectedWorkspaceId,setSelectedWorkspaceId]=useState("");
