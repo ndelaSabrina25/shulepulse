@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from .views import (
     GradingScaleListView, SchoolClassViewSet, StudentViewSet, SubjectViewSet,
-    WorkspaceViewSet, SchoolRegistrationView,
+    WorkspaceViewSet, SchoolRegistrationView, PasswordResetRequestView, PasswordResetConfirmView,
 )
 from .assessment_views import AssessmentViewSet
 from .feature_views import (
@@ -21,6 +21,8 @@ router.register("workspaces", WorkspaceViewSet, basename="workspace")
 
 urlpatterns = [
     path("register-school/", SchoolRegistrationView.as_view(), name="register-school"),
+    path("password-reset/", PasswordResetRequestView.as_view(), name="password-reset"),
+    path("password-reset/confirm/", PasswordResetConfirmView.as_view(), name="password-reset-confirm"),
     path("grading-scales/", GradingScaleListView.as_view(), name="grading-scale-list"),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("analytics/", AnalyticsView.as_view(), name="analytics"),
