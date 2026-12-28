@@ -81,6 +81,11 @@ Grade bands are checked for invalid ranges and overlapping intervals. Assessment
 
 - `GET /api/health/` — service health check
 - `GET /api/grading-scales/` — active grading scales and their configured bands
+- `/api/classes/` — list, create, update and delete classes/streams
+- `/api/learners/` — list, register, update and delete learner records
+- `/api/subjects/` — list, create, update and delete subjects
+
+Learner, class, subject and grading-scale API endpoints require an authenticated user. Learner records are not exposed publicly. The frontend still needs its login flow and API integration before these endpoints can be used from the dashboard.
 
 ### Planned modules
 
