@@ -81,7 +81,7 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
    const blob=await res.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="shulepulse-learner-report.csv";a.click();URL.revokeObjectURL(url);
   }catch(e){setError(e instanceof Error?e.message:"Report download failed.");}
  }
- const label=(key:string)=>key.replace(/_/g," ").replace(/\\b\\w/g,(c:string)=>c.toUpperCase());
+ const label=(key:string)=>key.replace(/_/g," ");
  const renderRows=()=>rows.length?<div className="table-scroll"><table><thead><tr>{Object.keys(rows[0]).map(k=><th key={k}>{label(k)}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={String(row.id??i)}>{Object.keys(rows[0]).map(k=><td key={k}>{typeof row[k]==="object"?JSON.stringify(row[k]):String(row[k]??"—")}</td>)}</tr>)}</tbody></table></div>:<p className="empty">{loading?"Loading…":"No records available yet."}</p>;
  return <div className="assessment-workspace">
   {error&&<div className="error-message api-message">{error}</div>}{notice&&<div className="success-message">{notice}</div>}
