@@ -103,3 +103,24 @@ footer{display:flex;justify-content:space-between;padding:22px 2px 5px;color:#9a
 .mobile-scrim{display:none}
 @media(max-width:1100px){.sidebar{width:225px}.main-area{margin-left:225px}.page-content{padding:28px 24px}.topbar{padding:0 24px}.stat-grid{grid-template-columns:repeat(2,1fr)}.content-grid{grid-template-columns:1fr}}
 @media(max-width:700px){.sidebar{transform:translateX(-100%);transition:transform .2s ease;width:260px}.sidebar-open{transform:translateX(0)}.mobile-scrim{display:block;position:fixed;inset:0;background:#081a31a6;border:0;z-index:15}.main-area{margin-left:0}.topbar{height:60px;padding:0 17px}.mobile-menu{display:grid;place-items:center;border:0;background:none;color:#314761;padding:4px}.crumb{margin-right:auto;margin-left:10px}.term-pill{display:none}.page-content{padding:27px 16px}.welcome-row{align-items:flex-start;gap:12px}.welcome-row .primary-button{padding:9px 10px;font-size:9px;white-space:nowrap}.eyebrow{font-size:8px}h1{font-size:21px}.subheading{font-size:11px}.stat-grid{gap:9px}.stat-card{padding:13px}.stat-card>strong{font-size:22px}.stat-top{font-size:9px}.stat-icon{width:29px;height:29px}.panel{padding:15px}.chart-wrap{height:190px}.insight-total{margin:17px 0}.learners-heading{align-items:flex-start}.table-tools{gap:8px}.search-box{width:180px}.sample-label{font-size:7px}footer{gap:10px;flex-wrap:wrap}.mobile-close{display:block;margin-left:auto;background:none;border:0;color:#b7c7da}}
+
+/* Connected learner, class and subject workspace */
+.auth-screen{min-height:100vh;display:grid;place-items:center;padding:24px;background:#f2f6fb}
+.auth-card{width:min(100%,420px);background:#fff;border:1px solid #e6edf5;border-radius:16px;padding:32px;box-shadow:0 12px 40px #18365b12;display:grid;gap:14px}
+.auth-mark{margin-bottom:4px}.auth-card h1{font:800 24px Manrope,sans-serif;margin:0;color:#142943}.auth-card p{font-size:12px;line-height:1.6;color:#78879a;margin:0 0 5px}.auth-card label,.data-form label{display:grid;gap:7px;font-size:11px;font-weight:700;color:#52647c}
+.auth-card input,.data-form input,.data-form select{width:100%;min-width:0;border:1px solid #dfe6ef;border-radius:7px;padding:10px 11px;background:#fff;color:#243951;font-size:12px;outline:none}
+.auth-card input:focus,.data-form input:focus,.data-form select:focus{border-color:#4388d5;box-shadow:0 0 0 3px #4388d51a}
+.auth-card small{font-size:9px;color:#9aa6b5;overflow-wrap:anywhere}.full-button{width:100%;margin-top:4px}.primary-button:disabled{opacity:.55;cursor:not-allowed}
+.error-message,.success-message,.loading-message{padding:11px 13px;border-radius:7px;font-size:11px;margin:0 0 14px}
+.error-message{background:#fff0ef;color:#a83d38;border:1px solid #f3d1cf}.success-message{background:#eaf8f1;color:#237b58;border:1px solid #ccebdc}.loading-message{background:#edf5ff;color:#3e6e9f}.api-message{margin-bottom:12px}
+.form-panel{margin-bottom:16px}.form-panel h2,.panel h2{font:700 14px Manrope,sans-serif;color:#20344f;margin:0 0 15px}
+.data-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;margin-top:17px}
+.data-form .checkbox-label{display:flex;align-items:center;gap:8px;font-weight:500}.checkbox-label input{width:auto}
+.form-actions{grid-column:1/-1;display:flex;align-items:center;gap:9px;margin-top:3px}
+.secondary-button{border:1px solid #dfe6ef;background:#fff;color:#536780;border-radius:7px;padding:9px 12px;font-size:10px;font-weight:700}
+.form-hint,.muted-text{font-size:10px;color:#8997a8;margin:13px 0 0}.search-box{margin:14px 0}
+.connected-tag,.inactive-tag{display:inline-block;border-radius:20px;padding:5px 9px;font-size:9px;font-weight:700;background:#e7f7ef;color:#23845f;white-space:nowrap}
+.inactive-tag{background:#f1f3f6;color:#758397}.table-action{border:0;background:none;color:#286fc2;font-size:10px;font-weight:700;padding:5px 7px}.danger-text{color:#bf514b}
+.empty-state{padding:50px 18px;text-align:center;font-size:11px;color:#8997a8;line-height:1.7}
+.logout-button{border:0;background:transparent;color:#a9bbd1;padding:7px}.profile{align-items:center}
+@media(max-width:700px){.data-form{grid-template-columns:1fr}.auth-card{padding:25px 20px}.form-actions{flex-wrap:wrap}.connected-tag{font-size:8px}}
