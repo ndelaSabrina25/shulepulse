@@ -157,14 +157,19 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
                 workspace=workspace, is_active=True, role="TEACHER"
             ).select_related("user").order_by("user__username")
             return Response([
-                {"id": item.user_id, "membership_id": item.id, "username": item.user.username, "email": item.user.email}
+                {"id": item.user_id, "membership_id": item.id, "username": item.user.username,
+                 "email": item.user.email, "first_name": item.user.first_name, "last_name": item.user.last_name}
                 for item in teachers
             ])
 
         username = str(request.data.get("username", "")).strip()
         email = str(request.data.get("email", "")).strip()
+        first_name = str(request.data.get("first_name", "")).strip()
+        last_name = str(request.data.get("last_name", "")).strip()
         if not username:
             raise ValidationError({"username": "Enter a username for the teacher."})
+        if not first_name or not last_name:
+            raise ValidationError({"name": "Enter the teacher's first and last names."})
         User = get_user_model()
         if User.objects.filter(username__iexact=username).exists():
             raise ValidationError({"username": "This username is already in use."})
@@ -172,7 +177,7 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
         temporary_password = get_random_string(16)
         with transaction.atomic():
             teacher = User.objects.create_user(
-                username=username, email=email, password=temporary_password
+                username=username, email=email, first_name=first_name, last_name=last_name, password=temporary_password
             )
             WorkspaceMembership.objects.create(
                 workspace=workspace, user=teacher,
