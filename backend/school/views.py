@@ -76,8 +76,11 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
         ).distinct()
 
     def partial_update(self, request, *args, **kwargs):
-        membership = get_request_membership(request)
-        if membership.role not in {"OWNER", "ADMIN"}:
+        workspace = self.get_object()
+        membership = WorkspaceMembership.objects.filter(
+            workspace=workspace, user=request.user, is_active=True
+        ).first()
+        if not membership or membership.role not in {"OWNER", "ADMIN"}:
             raise PermissionDenied("Only school owners and administrators can change workspace settings.")
         return super().partial_update(request, *args, **kwargs)
 
