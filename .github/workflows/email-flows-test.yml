@@ -24,6 +24,7 @@ jobs:
         env:
           DJANGO_SECRET_KEY: ci-email-flow-test-secret
           DJANGO_DEBUG: "true"
+          DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
         run: python manage.py migrate --noinput
 
       - name: Exercise real school registration and password-reset email flows
@@ -31,6 +32,7 @@ jobs:
         env:
           DJANGO_SECRET_KEY: ci-email-flow-test-secret
           DJANGO_DEBUG: "true"
+          DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
           DJANGO_EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
           EMAIL_HOST: smtp.gmail.com
           EMAIL_PORT: "587"
@@ -61,7 +63,7 @@ jobs:
           if registration.status_code != 201:
               raise SystemExit(
                   f"School registration email flow failed: "
-                  f"{registration.status_code} {registration.data}"
+                  f"{registration.status_code} {registration.content.decode(errors="replace")}"
               )
           print("SUCCESS: school registration completed; owner alert and school confirmation were handed to Gmail SMTP.")
 
@@ -71,7 +73,7 @@ jobs:
 
           if reset.status_code != 200:
               raise SystemExit(
-                  f"Password-reset email flow failed: {reset.status_code} {reset.data}"
+                  f"Password-reset email flow failed: {reset.status_code} {reset.content.decode(errors="replace")}"
               )
           print("SUCCESS: password-reset request completed; reset email was handed to the registered account's Gmail SMTP recipient.")
           PY
