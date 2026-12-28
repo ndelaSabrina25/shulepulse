@@ -19,11 +19,11 @@ class AssessmentMarksAPITests(APITestCase):
             name="Grade 10", academic_year=2026, stream="West"
         )
         self.student = Student.objects.create(
-            admission_number="SP001", first_name="Amina", last_name="Otieno",
+            assessment_number="SP001", first_name="Amina", last_name="Otieno",
             school_class=self.school_class, date_admitted=date(2026, 1, 10),
         )
         self.other_student = Student.objects.create(
-            admission_number="SP002", first_name="Brian", last_name="Ouma",
+            assessment_number="SP002", first_name="Brian", last_name="Ouma",
             school_class=self.other_class, date_admitted=date(2026, 1, 10),
         )
         self.subject = Subject.objects.create(code="MAT", name="Mathematics")
