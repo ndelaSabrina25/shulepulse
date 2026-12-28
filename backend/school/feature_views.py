@@ -316,15 +316,17 @@ class LearnerReportView(APIView):
         info=Table(details,colWidths=[28*mm,58*mm,34*mm,58*mm])
         info.setStyle(TableStyle([("BACKGROUND",(0,0),(0,-1),colors.HexColor("#eaf1f8")),("BACKGROUND",(2,0),(2,-1),colors.HexColor("#eaf1f8")),("GRID",(0,0),(-1,-1),0.4,colors.HexColor("#cbd5e1")),("VALIGN",(0,0),(-1,-1),"MIDDLE"),("PADDING",(0,0),(-1,-1),6)]))
         story.extend([info,Spacer(1,12)])
-        rows=[["Year","Term","Assessment","Learning area","Score","Max","Percentage","CBE level"]]
+        rows=[["Year","Term","Assessment","Learning area","Score","Max","Percentage","CBE level","Rank"]]
         percentages=[]
         for result in results:
             percentage=(result.score/result.assessment.maximum_score*100) if result.assessment.maximum_score else Decimal("0")
             percentages.append(percentage)
             grade=grade_percentage(result.score,result.assessment.maximum_score,result.assessment.grading_scale)
-            rows.append([str(result.assessment.academic_year),result.assessment.term.replace("_"," ").title(),result.assessment.title,result.assessment.subject.name,str(result.score),str(result.assessment.maximum_score),f"{percentage:.2f}%",grade.get("grade") or "—"])
-        if not results: rows.append(["—","—","No marks recorded yet","—","—","—","—","—"])
-        marks=Table(rows,repeatRows=1,colWidths=[14*mm,17*mm,38*mm,35*mm,17*mm,15*mm,22*mm,20*mm])
+            higher_scores=AssessmentResult.objects.filter(assessment=result.assessment,student__school_class=student.school_class,score__gt=result.score).count()
+            position=higher_scores+1
+            rows.append([str(result.assessment.academic_year),result.assessment.term.replace("_"," ").title(),result.assessment.title,result.assessment.subject.name,str(result.score),str(result.assessment.maximum_score),f"{percentage:.2f}%",grade.get("grade") or "—",str(position)])
+        if not results: rows.append(["—","—","No marks recorded yet","—","—","—","—","—","—"])
+        marks=Table(rows,repeatRows=1,colWidths=[12*mm,15*mm,31*mm,29*mm,14*mm,13*mm,18*mm,15*mm,11*mm])
         marks.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#17365d")),("TEXTCOLOR",(0,0),(-1,0),colors.white),("GRID",(0,0),(-1,-1),0.35,colors.HexColor("#cbd5e1")),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#f4f7fb")]),("FONTSIZE",(0,0),(-1,-1),7),("VALIGN",(0,0),(-1,-1),"MIDDLE"),("PADDING",(0,0),(-1,-1),5)]))
         story.extend([marks,Spacer(1,10)])
         if percentages:
