@@ -35,8 +35,8 @@ class StudentViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     queryset = Student.objects.select_related("school_class").all()
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ["admission_number", "first_name", "last_name", "school_class__name", "school_class__stream"]
-    ordering_fields = ["admission_number", "first_name", "last_name", "date_admitted"]
+    search_fields = ["assessment_number", "first_name", "last_name", "school_class__name", "school_class__stream"]
+    ordering_fields = ["assessment_number", "first_name", "last_name", "date_admitted"]
     ordering = ["last_name", "first_name"]
 
 
