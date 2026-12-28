@@ -68,23 +68,14 @@ class WorkspaceMembership(models.Model):
         ADMIN = "ADMIN", "Administrator"
         TEACHER = "TEACHER", "Teacher"
 
-    workspace = models.ForeignKey(
-        Workspace, on_delete=models.CASCADE, related_name="memberships"
-    )
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
-        related_name="workspace_memberships",
-    )
-    role = models.CharField(max_length=10, choices=Role.choices, default=Role.TEACHER)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="memberships")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="workspace_memberships")
+    role = models.CharField(max_length=10, choices=Role.choices, default="TEACHER")
     is_active = models.BooleanField(default=True)
     joined_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["workspace", "user"], name="unique_workspace_membership"
-            )
-        ]
+        constraints = [models.UniqueConstraint(fields=["workspace", "user"], name="unique_workspace_membership")]
         ordering = ["workspace__name", "user__username"]
 
     def __str__(self):
@@ -92,7 +83,7 @@ class WorkspaceMembership(models.Model):
 
 
 class SubscriptionPlan(models.Model):
-    """A published subscription package. Prices are stored in Kenyan shillings."""
+    """Legacy pricing catalogue retained temporarily for database compatibility."""
     class BillingInterval(models.TextChoices):
         MONTHLY = "MONTHLY", "Monthly"
         ANNUAL = "ANNUAL", "Annual"
@@ -100,9 +91,7 @@ class SubscriptionPlan(models.Model):
     code = models.SlugField(max_length=40, unique=True)
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True)
-    billing_interval = models.CharField(
-        max_length=10, choices=BillingInterval.choices, default=BillingInterval.MONTHLY
-    )
+    billing_interval = models.CharField(max_length=10, choices=BillingInterval.choices, default=BillingInterval.MONTHLY)
     price_kes = models.DecimalField(max_digits=10, decimal_places=2)
     max_learners = models.PositiveIntegerField(null=True, blank=True)
     features = models.JSONField(default=dict, blank=True)
@@ -117,7 +106,7 @@ class SubscriptionPlan(models.Model):
 
 
 class Subscription(models.Model):
-    """Workspace subscription lifecycle; payment provider integration comes later."""
+    """Legacy subscription records retained; subscription checkout is not part of v1."""
     class Status(models.TextChoices):
         TRIALING = "TRIALING", "Trial"
         ACTIVE = "ACTIVE", "Active"
@@ -125,12 +114,8 @@ class Subscription(models.Model):
         CANCELED = "CANCELED", "Canceled"
         EXPIRED = "EXPIRED", "Expired"
 
-    workspace = models.ForeignKey(
-        Workspace, on_delete=models.CASCADE, related_name="subscriptions"
-    )
-    plan = models.ForeignKey(
-        SubscriptionPlan, on_delete=models.PROTECT, related_name="subscriptions"
-    )
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="subscriptions")
+    plan = models.ForeignKey(SubscriptionPlan, on_delete=models.PROTECT, related_name="subscriptions")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.TRIALING)
     starts_at = models.DateTimeField()
     current_period_start = models.DateTimeField()
@@ -148,6 +133,7 @@ class Subscription(models.Model):
 
 
 class SchoolClass(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="classes")
     name = models.CharField(max_length=80)
     grade = models.PositiveSmallIntegerField(choices=GRADE_CHOICES, null=True, blank=True)
     academic_year = models.PositiveSmallIntegerField()
@@ -155,12 +141,7 @@ class SchoolClass(models.Model):
 
     class Meta:
         ordering = ["academic_year", "name"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["name", "academic_year", "stream"],
-                name="unique_class_year_stream",
-            )
-        ]
+        constraints = [models.UniqueConstraint(fields=["workspace", "name", "academic_year", "stream"], name="unique_class_year_stream")]
         verbose_name_plural = "classes"
 
     @property
@@ -181,45 +162,47 @@ class SchoolClass(models.Model):
 
 
 class Student(models.Model):
-    assessment_number = models.CharField(max_length=30, unique=True)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="learners")
+    assessment_number = models.CharField(max_length=30)
     first_name = models.CharField(max_length=80)
     last_name = models.CharField(max_length=80)
-    school_class = models.ForeignKey(
-        SchoolClass, on_delete=models.PROTECT, related_name="students"
-    )
+    school_class = models.ForeignKey(SchoolClass, on_delete=models.PROTECT, related_name="students")
     is_active = models.BooleanField(default=True)
     date_admitted = models.DateField()
 
     class Meta:
         ordering = ["last_name", "first_name"]
+        constraints = [models.UniqueConstraint(fields=["workspace", "assessment_number"], name="unique_assessment_number_per_workspace")]
 
     def __str__(self):
         return f"{self.assessment_number} — {self.first_name} {self.last_name}"
 
 
 class Subject(models.Model):
-    code = models.CharField(max_length=20, unique=True)
-    name = models.CharField(max_length=100, unique=True)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="subjects")
+    code = models.CharField(max_length=20)
+    name = models.CharField(max_length=100)
     is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["workspace", "code"], name="unique_subject_code_per_workspace"),
+            models.UniqueConstraint(fields=["workspace", "name"], name="unique_subject_name_per_workspace"),
+        ]
 
     def __str__(self):
         return f"{self.name} ({self.code})"
 
 
 class GradingScale(models.Model):
-    """A named grading scheme that a school can configure and reuse."""
+    """CBE-first grading scheme. Legacy A–E scales remain inactive for history only."""
     class ScaleType(models.TextChoices):
         CBE = "CBE_8", "CBE eight-level"
-        LETTER = "LETTER_A_E", "Traditional A–E"
         CUSTOM = "CUSTOM", "Custom"
 
     name = models.CharField(max_length=100, unique=True)
-    scale_type = models.CharField(
-        max_length=20, choices=ScaleType.choices, default=ScaleType.CUSTOM
-    )
+    scale_type = models.CharField(max_length=20, choices=ScaleType.choices, default=ScaleType.CUSTOM)
     description = models.TextField(blank=True)
     minimum_score = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     maximum_score = models.DecimalField(max_digits=5, decimal_places=2, default=100)
@@ -228,24 +211,15 @@ class GradingScale(models.Model):
 
     class Meta:
         ordering = ["name"]
-        constraints = [
-            models.CheckConstraint(
-                condition=Q(minimum_score__gte=0) & Q(maximum_score__lte=100)
-                & Q(minimum_score__lt=models.F("maximum_score")),
-                name="valid_grading_scale_limits",
-            )
-        ]
+        constraints = [models.CheckConstraint(condition=Q(minimum_score__gte=0) & Q(maximum_score__lte=100) & Q(minimum_score__lt=models.F("maximum_score")), name="valid_grading_scale_limits")]
 
     def __str__(self):
         return self.name
 
 
 class GradeBand(models.Model):
-    """One score interval and its grade/competency label within a scale."""
-    grading_scale = models.ForeignKey(
-        GradingScale, on_delete=models.CASCADE, related_name="bands"
-    )
-    label = models.CharField(max_length=30, help_text="Example: EE1, A, or Excellent")
+    grading_scale = models.ForeignKey(GradingScale, on_delete=models.CASCADE, related_name="bands")
+    label = models.CharField(max_length=30, help_text="Example: EE1, or Excellent")
     minimum_score = models.DecimalField(max_digits=5, decimal_places=2)
     maximum_score = models.DecimalField(max_digits=5, decimal_places=2)
     description = models.CharField(max_length=180, blank=True)
@@ -255,15 +229,8 @@ class GradeBand(models.Model):
     class Meta:
         ordering = ["-minimum_score", "order"]
         constraints = [
-            models.UniqueConstraint(
-                fields=["grading_scale", "label"], name="unique_grade_label_per_scale"
-            ),
-            models.CheckConstraint(
-                condition=Q(minimum_score__gte=0)
-                & Q(maximum_score__lte=100)
-                & Q(minimum_score__lte=models.F("maximum_score")),
-                name="valid_grade_band_limits",
-            ),
+            models.UniqueConstraint(fields=["grading_scale", "label"], name="unique_grade_label_per_scale"),
+            models.CheckConstraint(condition=Q(minimum_score__gte=0) & Q(maximum_score__lte=100) & Q(minimum_score__lte=models.F("maximum_score")), name="valid_grade_band_limits"),
         ]
 
     def clean(self):
@@ -271,19 +238,12 @@ class GradeBand(models.Model):
         if self.minimum_score > self.maximum_score:
             raise ValidationError("Minimum score cannot exceed maximum score.")
         if self.grading_scale_id:
-            overlaps = GradeBand.objects.filter(
-                grading_scale_id=self.grading_scale_id,
-                minimum_score__lte=self.maximum_score,
-                maximum_score__gte=self.minimum_score,
-            ).exclude(pk=self.pk)
+            overlaps = GradeBand.objects.filter(grading_scale_id=self.grading_scale_id, minimum_score__lte=self.maximum_score, maximum_score__gte=self.minimum_score).exclude(pk=self.pk)
             if overlaps.exists():
                 raise ValidationError("This score interval overlaps another band in the same scale.")
 
     def __str__(self):
-        return (
-            f"{self.label}: {self.minimum_score}–{self.maximum_score}% "
-            f"({self.grading_scale.name})"
-        )
+        return f"{self.label}: {self.minimum_score}–{self.maximum_score}% ({self.grading_scale.name})"
 
 
 class Assessment(models.Model):
@@ -293,13 +253,9 @@ class Assessment(models.Model):
         TERM_3 = "TERM_3", "Term 3"
 
     title = models.CharField(max_length=120)
-    school_class = models.ForeignKey(
-        SchoolClass, on_delete=models.PROTECT, related_name="assessments"
-    )
+    school_class = models.ForeignKey(SchoolClass, on_delete=models.PROTECT, related_name="assessments")
     subject = models.ForeignKey(Subject, on_delete=models.PROTECT, related_name="assessments")
-    grading_scale = models.ForeignKey(
-        GradingScale, on_delete=models.PROTECT, related_name="assessments"
-    )
+    grading_scale = models.ForeignKey(GradingScale, on_delete=models.PROTECT, related_name="assessments")
     academic_year = models.PositiveSmallIntegerField()
     term = models.CharField(max_length=10, choices=Term.choices)
     assessment_date = models.DateField()
@@ -318,19 +274,13 @@ class Assessment(models.Model):
 
 
 class AssessmentResult(models.Model):
-    assessment = models.ForeignKey(
-        Assessment, on_delete=models.CASCADE, related_name="results"
-    )
-    student = models.ForeignKey(
-        Student, on_delete=models.PROTECT, related_name="assessment_results"
-    )
+    assessment = models.ForeignKey(Assessment, on_delete=models.CASCADE, related_name="results")
+    student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name="assessment_results")
     score = models.DecimalField(max_digits=7, decimal_places=2)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(
-                fields=["assessment", "student"], name="one_result_per_student_assessment"
-            ),
+            models.UniqueConstraint(fields=["assessment", "student"], name="one_result_per_student_assessment"),
             models.CheckConstraint(condition=Q(score__gte=0), name="assessment_score_nonnegative"),
         ]
 
@@ -338,9 +288,8 @@ class AssessmentResult(models.Model):
         super().clean()
         if self.assessment_id and self.score > self.assessment.maximum_score:
             raise ValidationError({"score": "Score cannot exceed the assessment maximum."})
-        if self.assessment_id and self.student_id:
-            if self.student.school_class_id != self.assessment.school_class_id:
-                raise ValidationError({"student": "Learner must belong to the assessment class."})
+        if self.assessment_id and self.student_id and self.student.school_class_id != self.assessment.school_class_id:
+            raise ValidationError({"student": "Learner must belong to the assessment class."})
 
     @property
     def percentage(self):
@@ -350,3 +299,7 @@ class AssessmentResult(models.Model):
 
     def __str__(self):
         return f"{self.student} — {self.assessment}: {self.score}"
+
+
+# Register additional CBE and school-management models with Django.
+from . import extended_models as _extended_models  # noqa: E402,F401

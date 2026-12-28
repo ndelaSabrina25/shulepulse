@@ -4,29 +4,42 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework.test import APITestCase
 from .models import EducationSection, GradeBand, GradingScale, SchoolClass, Student, Subject, Workspace, WorkspaceMembership
+from .extended_models import TeacherAssignment
 
 
 class AssessmentMarksAPITests(APITestCase):
     def setUp(self):
-        self.user = get_user_model().objects.create_user(
-            username="teacher", password="test-password-123"
+        User = get_user_model()
+        self.user = User.objects.create_user(username="teacher", password="test-password-123")
+        self.workspace = Workspace.objects.create(
+            name="Test School", slug="test-school", workspace_type="SCHOOL",
+            sections=["PRIMARY", "JUNIOR_SECONDARY", "SENIOR_SECONDARY"],
+        )
+        self.membership = WorkspaceMembership.objects.create(
+            workspace=self.workspace, user=self.user, role="OWNER"
         )
         self.client.force_authenticate(self.user)
         self.school_class = SchoolClass.objects.create(
-            name="Grade 10", academic_year=2026, stream="East"
+            workspace=self.workspace, name="Grade 10", academic_year=2026, stream="East"
         )
         self.other_class = SchoolClass.objects.create(
-            name="Grade 10", academic_year=2026, stream="West"
+            workspace=self.workspace, name="Grade 10", academic_year=2026, stream="West"
         )
         self.student = Student.objects.create(
-            assessment_number="SP001", first_name="Amina", last_name="Otieno",
-            school_class=self.school_class, date_admitted=date(2026, 1, 10),
+            workspace=self.workspace, assessment_number="SP001", first_name="Amina",
+            last_name="Otieno", school_class=self.school_class, date_admitted=date(2026, 1, 10),
         )
         self.other_student = Student.objects.create(
-            assessment_number="SP002", first_name="Brian", last_name="Ouma",
-            school_class=self.other_class, date_admitted=date(2026, 1, 10),
+            workspace=self.workspace, assessment_number="SP002", first_name="Brian",
+            last_name="Ouma", school_class=self.other_class, date_admitted=date(2026, 1, 10),
         )
-        self.subject = Subject.objects.create(code="MAT", name="Mathematics")
+        self.subject = Subject.objects.create(
+            workspace=self.workspace, code="MAT", name="Mathematics"
+        )
+        TeacherAssignment.objects.create(
+            membership=self.membership, school_class=self.school_class,
+            subject=self.subject, assigned_by=self.user,
+        )
         self.scale = GradingScale.objects.create(
             name="Test CBE", scale_type="CBE_8",
             minimum_score=Decimal("0"), maximum_score=Decimal("100"),
@@ -80,25 +93,194 @@ class AssessmentMarksAPITests(APITestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_other_school_cannot_read_this_schools_learners_or_assessment(self):
+        User = get_user_model()
+        other_user = User.objects.create_user(username="other-school", password="test-password-123")
+        other_workspace = Workspace.objects.create(
+            name="Other School", slug="other-school", workspace_type="SCHOOL",
+            sections=["PRIMARY"],
+        )
+        WorkspaceMembership.objects.create(
+            workspace=other_workspace, user=other_user, role="OWNER"
+        )
+        self.client.force_authenticate(other_user)
+        self.assertEqual(self.client.get(reverse("learner-list")).data, [])
+        self.assertEqual(
+            self.client.get(reverse("assessment-detail", args=[self.assessment_id])).status_code,
+            404,
+        )
 
+    def test_user_with_multiple_schools_must_select_workspace(self):
+        second = Workspace.objects.create(
+            name="Second School", slug="second-school", workspace_type="SCHOOL",
+            sections=["PRIMARY"],
+        )
+        WorkspaceMembership.objects.create(workspace=second, user=self.user, role="ADMIN")
+        missing = self.client.get(reverse("learner-list"))
+        self.assertEqual(missing.status_code, 400)
+        selected = self.client.get(
+            reverse("learner-list"), HTTP_X_WORKSPACE_ID=str(self.workspace.id)
+        )
+        self.assertEqual(selected.status_code, 200)
+        self.assertEqual(len(selected.data), 2)
 
-class EducationSectionsAndPricingTests(APITestCase):
-    def test_public_pricing_lists_the_three_cbe_sections(self):
-        response = self.client.get(reverse("subscription-pricing"))
+    def test_teacher_cannot_create_teacher_accounts(self):
+        User = get_user_model()
+        teacher = User.objects.create_user(username="limited-teacher", password="test-password-123")
+        WorkspaceMembership.objects.create(workspace=self.workspace, user=teacher, role="TEACHER")
+        self.client.force_authenticate(teacher)
+        response = self.client.post(
+            reverse("workspace-teachers", args=[self.workspace.id]),
+            {"username": "new-teacher", "email": "teacher@example.com", "first_name": "Jane", "last_name": "Doe"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_teacher_cannot_create_assessments(self):
+        User = get_user_model()
+        teacher = User.objects.create_user(username="assessment-teacher", password="test-password-123")
+        WorkspaceMembership.objects.create(workspace=self.workspace, user=teacher, role="TEACHER")
+        self.client.force_authenticate(teacher)
+        response = self.client.post(reverse("assessment-list"), {
+            "title": "Teacher-created exam", "school_class": self.school_class.id,
+            "subject": self.subject.id, "grading_scale": self.scale.id,
+            "academic_year": 2026, "term": "TERM_1",
+            "assessment_date": "2026-03-20", "maximum_score": "100",
+        }, format="json")
+        self.assertEqual(response.status_code, 403)
+
+    def test_archiving_learner_preserves_the_database_record(self):
+        response = self.client.delete(reverse("learner-detail", args=[self.student.id]))
+        self.assertEqual(response.status_code, 204)
+        self.student.refresh_from_db()
+        self.assertFalse(self.student.is_active)
+        self.assertEqual(Student.objects.filter(pk=self.student.pk).count(), 1)
+
+    def test_assigned_class_teacher_can_register_a_learner(self):
+        User = get_user_model()
+        teacher = User.objects.create_user(username="class-teacher", password="test-password-123")
+        membership = WorkspaceMembership.objects.create(workspace=self.workspace, user=teacher, role="TEACHER")
+        TeacherAssignment.objects.create(membership=membership, school_class=self.school_class, subject=self.subject, assigned_by=self.user)
+        self.client.force_authenticate(teacher)
+        response = self.client.post(reverse("learner-list"), {
+            "assessment_number": "SP003", "first_name": "Grace", "last_name": "Achieng",
+            "school_class": self.school_class.id, "date_admitted": "2026-02-01", "is_active": True,
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        learner = Student.objects.get(assessment_number="SP003", workspace=self.workspace)
+        self.assertEqual(learner.school_class_id, self.school_class.id)
+
+    def test_learner_transcript_download_returns_pdf(self):
+        response = self.client.get(reverse("learner-report", args=[self.student.id]))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            [(item["code"], item["grades"]) for item in response.data["sections"]],
-            [
-                ("PRIMARY", list(range(1, 7))),
-                ("JUNIOR_SECONDARY", list(range(7, 10))),
-                ("SENIOR_SECONDARY", list(range(10, 13))),
-            ],
-        )
-        self.assertEqual(
-            [item["monthly_fee_kes"] for item in response.data["school_pricing"]],
-            [300, 500, 500],
-        )
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertTrue(response.content.startswith(b"%PDF"))
 
+    def test_teacher_must_submit_marks_and_admin_can_reopen_them(self):
+        User = get_user_model()
+        teacher = User.objects.create_user(username="marks-teacher", password="test-password-123")
+        membership = WorkspaceMembership.objects.create(
+            workspace=self.workspace, user=teacher, role="TEACHER"
+        )
+        TeacherAssignment.objects.create(
+            membership=membership, school_class=self.school_class,
+            subject=self.subject, assigned_by=self.user,
+        )
+        self.client.force_authenticate(teacher)
+        save_url = self.results_url
+        response = self.client.post(save_url, {
+            "results": [{"student": self.student.id, "score": "15"}]
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+
+        submission_url = reverse("assessment-submission", args=[self.assessment_id])
+        submitted = self.client.post(submission_url, {}, format="json")
+        self.assertEqual(submitted.status_code, 200, submitted.data)
+        self.assertEqual(submitted.data["status"], "SUBMITTED")
+
+        # Teachers may still correct marks while the administrator has not approved them.
+        editable_pending = self.client.post(save_url, {
+            "results": [{"student": self.student.id, "score": "17"}]
+        }, format="json")
+        self.assertEqual(editable_pending.status_code, 200, editable_pending.data)
+        self.assertEqual(Decimal(str(editable_pending.data[0]["score"])), Decimal("17"))
+
+        self.client.force_authenticate(self.user)
+        review_url = reverse("assessment-review", args=[self.assessment_id])
+        approved = self.client.post(review_url, {"decision": "APPROVE"}, format="json")
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.assertEqual(approved.data["status"], "APPROVED")
+
+        self.client.force_authenticate(teacher)
+        locked = self.client.post(save_url, {
+            "results": [{"student": self.student.id, "score": "16"}]
+        }, format="json")
+        self.assertEqual(locked.status_code, 403)
+
+        self.client.force_authenticate(self.user)
+        reopened = self.client.post(review_url, {
+            "decision": "REOPEN", "note": "Correction approved"
+        }, format="json")
+        self.assertEqual(reopened.status_code, 200, reopened.data)
+        self.assertEqual(reopened.data["status"], "REOPENED")
+
+        self.client.force_authenticate(teacher)
+        editable = self.client.post(save_url, {
+            "results": [{"student": self.student.id, "score": "16"}]
+        }, format="json")
+        self.assertEqual(editable.status_code, 200, editable.data)
+
+    def test_class_report_is_a_wide_broadsheet(self):
+        self.client.post(self.results_url, {
+            "results": [{"student": self.student.id, "score": "18"}]
+        }, format="json")
+        response = self.client.get(reverse("class-report", args=[self.school_class.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response["Content-Type"])
+        content = response.content.decode("utf-8")
+        self.assertIn("Mathematics", content.splitlines()[0])
+        self.assertIn("SP001", content)
+
+    def test_teacher_broadsheet_only_includes_assigned_learning_areas(self):
+        science = Subject.objects.create(
+            workspace=self.workspace, code="SCI", name="Integrated Science"
+        )
+        from .models import Assessment
+        Assessment.objects.create(
+            title="Science test", school_class=self.school_class, subject=science,
+            grading_scale=self.scale, academic_year=2026, term="TERM_1",
+            assessment_date=date(2026, 3, 21), maximum_score=Decimal("20"),
+        )
+        User = get_user_model()
+        teacher = User.objects.create_user(username="maths-only", password="test-password-123")
+        membership = WorkspaceMembership.objects.create(
+            workspace=self.workspace, user=teacher, role="TEACHER"
+        )
+        TeacherAssignment.objects.create(
+            membership=membership, school_class=self.school_class,
+            subject=self.subject, assigned_by=self.user,
+        )
+        self.client.force_authenticate(teacher)
+        response = self.client.get(reverse("class-report", args=[self.school_class.id]))
+        self.assertEqual(response.status_code, 200)
+        header = response.content.decode("utf-8").splitlines()[0]
+        self.assertIn("Mathematics", header)
+        self.assertNotIn("Integrated Science", header)
+
+    def test_non_staff_member_cannot_enter_marks(self):
+        User = get_user_model()
+        parent = User.objects.create_user(username="school-parent", password="test-password-123")
+        WorkspaceMembership.objects.create(
+            workspace=self.workspace, user=parent, role="PARENT"
+        )
+        self.client.force_authenticate(parent)
+        response = self.client.post(self.results_url, {
+            "results": [{"student": self.student.id, "score": "10"}]
+        }, format="json")
+        self.assertEqual(response.status_code, 403)
+
+
+class EducationSectionsTests(APITestCase):
     def test_class_grade_maps_to_the_correct_section(self):
         expected = {
             1: EducationSection.PRIMARY,
@@ -112,43 +294,53 @@ class EducationSectionsAndPricingTests(APITestCase):
             school_class = SchoolClass(name=f"Grade {grade}", grade=grade, academic_year=2026)
             self.assertEqual(school_class.education_section, section)
 
-    def test_school_workspace_fee_depends_on_selected_section_count(self):
-        one = Workspace(
-            name="One Section School", slug="one-section-school",
-            workspace_type="SCHOOL", sections=["PRIMARY"],
-        )
-        two = Workspace(
-            name="Two Section School", slug="two-section-school",
-            workspace_type="SCHOOL", sections=["PRIMARY", "JUNIOR_SECONDARY"],
-        )
-        three = Workspace(
-            name="Three Section School", slug="three-section-school",
-            workspace_type="SCHOOL",
-            sections=["PRIMARY", "JUNIOR_SECONDARY", "SENIOR_SECONDARY"],
-        )
-        self.assertEqual(one.monthly_fee_kes, 300)
-        self.assertEqual(two.monthly_fee_kes, 500)
-        self.assertEqual(three.monthly_fee_kes, 500)
+    def test_public_school_registration_creates_owner_and_workspace(self):
+        response = self.client.post(reverse("register-school"), {
+            "school_name": "Bright Future Academy",
+            "first_name": "Mary", "last_name": "Otieno",
+            "username": "mary-owner", "email": "mary.owner@example.com",
+            "password": "StrongSchoolPass!2026", "confirm_password": "StrongSchoolPass!2026",
+            "sections": ["PRIMARY", "JUNIOR_SECONDARY"],
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        owner = get_user_model().objects.get(username="mary-owner")
+        workspace = Workspace.objects.get(pk=response.data["workspace"]["id"])
+        self.assertTrue(owner.check_password("StrongSchoolPass!2026"))
+        self.assertTrue(WorkspaceMembership.objects.filter(
+            workspace=workspace, user=owner, role="OWNER", is_active=True
+        ).exists())
 
-    def test_owner_can_create_workspace_and_select_two_sections(self):
-        user = get_user_model().objects.create_user(
-            username="school-owner", password="test-password-123"
+    def test_school_registration_rejects_mismatched_passwords(self):
+        response = self.client.post(reverse("register-school"), {
+            "school_name": "Bright Future Academy",
+            "first_name": "Mary", "last_name": "Otieno",
+            "username": "mary-owner2", "email": "mary2.owner@example.com",
+            "password": "StrongSchoolPass!2026", "confirm_password": "DifferentPass!2026",
+            "sections": ["PRIMARY"],
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_school_owner_can_create_teacher_account(self):
+        User = get_user_model()
+        owner = User.objects.create_user(username="owner", password="test-password-123")
+        workspace = Workspace.objects.create(
+            name="Owner School", slug="owner-school", workspace_type="SCHOOL",
+            sections=["PRIMARY"],
         )
-        self.client.force_authenticate(user)
+        WorkspaceMembership.objects.create(
+            workspace=workspace, user=owner, role="OWNER"
+        )
+        self.client.force_authenticate(owner)
         response = self.client.post(
-            reverse("workspace-list"),
-            {
-                "name": "Sample School",
-                "sections": ["PRIMARY", "JUNIOR_SECONDARY"],
-            },
+            reverse("workspace-teachers", args=[workspace.id]),
+            {"username": "new-teacher", "email": "teacher@example.com", "first_name": "Jane", "last_name": "Doe"},
             format="json",
         )
         self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(response.data["monthly_fee_kes"], 500)
-        workspace = Workspace.objects.get(name="Sample School")
-        self.assertEqual(workspace.sections, ["PRIMARY", "JUNIOR_SECONDARY"])
+        self.assertTrue(response.data["temporary_password"])
+        teacher = User.objects.get(username="new-teacher")
         self.assertTrue(
             WorkspaceMembership.objects.filter(
-                workspace=workspace, user=user, role="OWNER"
+                workspace=workspace, user=teacher, role="TEACHER"
             ).exists()
         )
