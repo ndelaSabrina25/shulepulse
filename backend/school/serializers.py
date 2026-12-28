@@ -68,6 +68,10 @@ class SchoolClassSerializer(serializers.ModelSerializer):
         model = SchoolClass
         fields = ["id", "name", "grade", "education_section", "academic_year", "stream", "learner_count"]
 
+    def create(self, validated_data):
+        validated_data["workspace"] = get_request_workspace(self.context["request"])
+        return super().create(validated_data)
+
 
 class StudentSerializer(serializers.ModelSerializer):
     school_class_name = serializers.StringRelatedField(source="school_class", read_only=True)
