@@ -198,10 +198,12 @@ class AssessmentMarksAPITests(APITestCase):
         self.assertEqual(submitted.status_code, 200, submitted.data)
         self.assertEqual(submitted.data["status"], "SUBMITTED")
 
-        locked = self.client.post(save_url, {
+        # Teachers may still correct marks while the administrator has not approved them.
+        editable_pending = self.client.post(save_url, {
             "results": [{"student": self.student.id, "score": "17"}]
         }, format="json")
-        self.assertEqual(locked.status_code, 403)
+        self.assertEqual(editable_pending.status_code, 200, editable_pending.data)
+        self.assertEqual(Decimal(str(editable_pending.data[0]["score"])), Decimal("17"))
 
         self.client.force_authenticate(self.user)
         review_url = reverse("assessment-review", args=[self.assessment_id])
@@ -209,6 +211,13 @@ class AssessmentMarksAPITests(APITestCase):
         self.assertEqual(approved.status_code, 200, approved.data)
         self.assertEqual(approved.data["status"], "APPROVED")
 
+        self.client.force_authenticate(teacher)
+        locked = self.client.post(save_url, {
+            "results": [{"student": self.student.id, "score": "16"}]
+        }, format="json")
+        self.assertEqual(locked.status_code, 403)
+
+        self.client.force_authenticate(self.user)
         reopened = self.client.post(review_url, {
             "decision": "REOPEN", "note": "Correction approved"
         }, format="json")
@@ -217,7 +226,7 @@ class AssessmentMarksAPITests(APITestCase):
 
         self.client.force_authenticate(teacher)
         editable = self.client.post(save_url, {
-            "results": [{"student": self.student.id, "score": "17"}]
+            "results": [{"student": self.student.id, "score": "16"}]
         }, format="json")
         self.assertEqual(editable.status_code, 200, editable.data)
 
