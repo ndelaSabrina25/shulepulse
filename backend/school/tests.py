@@ -61,7 +61,7 @@ class AssessmentMarksAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(response.data[0]["percentage"], "90.00")
+        self.assertEqual(Decimal(str(response.data[0]["percentage"])), Decimal("90.00"))
         self.assertEqual(response.data[0]["grade"], "EE1")
 
     def test_rejects_learner_from_another_class(self):
