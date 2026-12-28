@@ -344,3 +344,86 @@ class EducationSectionsTests(APITestCase):
                 workspace=workspace, user=teacher, role="TEACHER"
             ).exists()
         )
+
+
+from urllib.parse import urlparse, parse_qs
+from django.core import mail
+from django.test import override_settings
+
+
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    DEFAULT_FROM_EMAIL="ShulePulse <no-reply@example.com>",
+    SHULEPULSE_OWNER_EMAIL="platform-owner@example.com",
+    FRONTEND_URL="http://localhost:5173",
+    PASSWORD_RESET_TIMEOUT=3600,
+)
+class AccountEmailAndPasswordResetTests(APITestCase):
+    def test_school_registration_sends_owner_alert_and_school_confirmation(self):
+        response = self.client.post(reverse("register-school"), {
+            "school_name": "Sunrise Academy",
+            "first_name": "Jane",
+            "last_name": "Wanjiku",
+            "username": "sunrise-admin",
+            "email": "jane@sunrise.example",
+            "password": "Secure!SchoolPass2026",
+            "confirm_password": "Secure!SchoolPass2026",
+            "sections": ["PRIMARY", "JUNIOR_SECONDARY"],
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(mail.outbox[0].to, ["platform-owner@example.com"])
+        self.assertIn("Sunrise Academy", mail.outbox[0].body)
+        self.assertEqual(mail.outbox[1].to, ["jane@sunrise.example"])
+        self.assertIn("Welcome to ShulePulse", mail.outbox[1].subject)
+
+    def test_password_reset_link_is_sent_to_the_registered_school_email(self):
+        user = get_user_model().objects.create_user(
+            username="school-admin", email="admin@school.example",
+            password="Old!SecurePassword2026",
+        )
+        response = self.client.post(reverse("password-reset"), {
+            "email": "ADMIN@school.example",
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["admin@school.example"])
+        reset_url = mail.outbox[0].body.splitlines()
+        link = next(line for line in reset_url if "localhost:5173" in line)
+        query = parse_qs(urlparse(link).query)
+        confirm = self.client.post(reverse("password-reset-confirm"), {
+            "uid": query["uid"][0],
+            "token": query["token"][0],
+            "password": "New!SecurePassword2027",
+            "confirm_password": "New!SecurePassword2027",
+        }, format="json")
+        self.assertEqual(confirm.status_code, 200, confirm.data)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("New!SecurePassword2027"))
+        self.assertFalse(user.check_password("Old!SecurePassword2026"))
+
+    def test_unknown_email_gets_same_generic_reset_response(self):
+        response = self.client.post(reverse("password-reset"), {
+            "email": "nobody@example.com",
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("If an account matches", response.data["message"])
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_invalid_password_reset_token_is_rejected(self):
+        user = get_user_model().objects.create_user(
+            username="invalid-reset-user", email="reset@school.example",
+            password="Old!SecurePassword2026",
+        )
+        from django.utils.http import urlsafe_base64_encode
+        from django.utils.encoding import force_bytes
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        response = self.client.post(reverse("password-reset-confirm"), {
+            "uid": uid,
+            "token": "invalid-token",
+            "password": "New!SecurePassword2027",
+            "confirm_password": "New!SecurePassword2027",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("Old!SecurePassword2026"))
