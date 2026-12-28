@@ -8,7 +8,7 @@ from .models import (
 
 @admin.register(Workspace)
 class WorkspaceAdmin(admin.ModelAdmin):
-    list_display = ("name", "workspace_type", "country", "is_active", "created_at")
+    list_display = ("name", "workspace_type", "sections", "monthly_fee_kes", "country", "is_active", "created_at")
     list_filter = ("workspace_type", "country", "is_active")
     search_fields = ("name", "slug", "email", "phone_number")
     prepopulated_fields = {"slug": ("name",)}
@@ -37,7 +37,7 @@ class SubscriptionAdmin(admin.ModelAdmin):
 
 @admin.register(SchoolClass)
 class SchoolClassAdmin(admin.ModelAdmin):
-    list_display = ("name", "stream", "academic_year")
+    list_display = ("name", "grade", "education_section", "stream", "academic_year")
     list_filter = ("academic_year",)
     search_fields = ("name", "stream")
 
