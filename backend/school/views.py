@@ -211,9 +211,8 @@ class SchoolRegistrationView(APIView):
         serializer.is_valid(raise_exception=True)
         owner, workspace = serializer.save()
         owner_email = getattr(settings, "SHULEPULSE_OWNER_EMAIL", "")
-        frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
-        try:
-            if owner_email:
+        if owner_email:
+            try:
                 send_mail(
                     subject=f"New school registered: {workspace.name}",
                     message=(
@@ -228,6 +227,9 @@ class SchoolRegistrationView(APIView):
                     recipient_list=[owner_email],
                     fail_silently=False,
                 )
+            except Exception:
+                logger.exception("Platform owner registration alert failed for workspace %s", workspace.id)
+        try:
             send_mail(
                 subject=f"Welcome to ShulePulse — {workspace.name}",
                 message=(
@@ -241,7 +243,7 @@ class SchoolRegistrationView(APIView):
                 fail_silently=False,
             )
         except Exception:
-            logger.exception("School registration email notification failed for workspace %s", workspace.id)
+            logger.exception("School registration confirmation failed for workspace %s", workspace.id)
         return Response({
             "message": "School account created successfully. You can now sign in.",
             "username": owner.username,
