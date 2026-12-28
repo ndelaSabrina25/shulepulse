@@ -60,14 +60,14 @@ export default function Assessments({token,workspaceId,isAdmin,classes,learners,
  async function submitMarks(){
   if(!activeAssessment)return;
   setSaving(true);setError("");setNotice("");
-  try{const status=await api<Submission>("/assessments/"+activeAssessment.id+"/submission/",{method:"POST",body:JSON.stringify({})});setSubmission(status);setNotice("Marks submitted to the school administrator for verification.");}
+  try{const status=await api<Submission>("/assessments/"+activeAssessment.id+"/submission/",{method:"POST",body:JSON.stringify({})});setSubmission(status);setNotice("Marks submitted to the school administrator for verification.");await loadAssessments();}
   catch(e){setError(e instanceof Error?e.message:"Could not submit marks.");}
   finally{setSaving(false);}
  }
  async function reviewMarks(decision:"APPROVE"|"REOPEN"){
   if(!activeAssessment)return;
   setSaving(true);setError("");setNotice("");
-  try{const status=await api<Submission>("/assessments/"+activeAssessment.id+"/review/",{method:"POST",body:JSON.stringify({decision})});setSubmission(status);setNotice(decision==="APPROVE"?"Marks approved.":"Marks reopened for correction.");}
+  try{const status=await api<Submission>("/assessments/"+activeAssessment.id+"/review/",{method:"POST",body:JSON.stringify({decision})});setSubmission(status);setNotice(decision==="APPROVE"?"Marks approved.":"Marks reopened for correction.");await loadAssessments();}
   catch(e){setError(e instanceof Error?e.message:"Could not update mark status.");}
   finally{setSaving(false);}
  }
