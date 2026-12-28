@@ -44,9 +44,9 @@ class SchoolClassAdmin(admin.ModelAdmin):
 
 @admin.register(Student)
 class StudentAdmin(admin.ModelAdmin):
-    list_display = ("admission_number", "first_name", "last_name", "school_class", "is_active")
+    list_display = ("assessment_number", "first_name", "last_name", "school_class", "is_active")
     list_filter = ("school_class", "is_active")
-    search_fields = ("admission_number", "first_name", "last_name")
+    search_fields = ("assessment_number", "first_name", "last_name")
 
 
 @admin.register(Subject)
@@ -90,4 +90,4 @@ class AssessmentAdmin(admin.ModelAdmin):
 class AssessmentResultAdmin(admin.ModelAdmin):
     list_display = ("student", "assessment", "score")
     list_filter = ("assessment__academic_year", "assessment__term", "assessment__subject")
-    search_fields = ("student__admission_number", "student__first_name", "student__last_name")
+    search_fields = ("student__assessment_number", "student__first_name", "student__last_name")
