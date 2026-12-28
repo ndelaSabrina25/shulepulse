@@ -1,0 +1,75 @@
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+
+type Row = Record<string, unknown>;
+type Props = { page:string; token:string; classes:{id:number;name:string;academic_year:number}[]; learners:{id:number;first_name:string;last_name:string;assessment_number:string}[]; subjects:{id:number;name:string}[]; workspaceId?:number };
+
+const API=(import.meta.env.VITE_API_BASE_URL||"http://127.0.0.1:8000/api").replace(/\/$/,"");
+const endpoints:Record<string,string>={"Analytics":"/analytics/","Attendance":"/attendance/","Guardians":"/guardians/","Finance":"/finance/accounts/","Communication":"/announcements/","CBE Curriculum":"/strands/","Parent Portal":"/parent-portal/","Teacher Assignments":"/teacher-assignments/"};
+
+export default function Modules({page,token,classes,learners,subjects,workspaceId}:Props){
+ const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [student,setStudent]=useState(""),[schoolClass,setSchoolClass]=useState(""),[day,setDay]=useState(new Date().toISOString().slice(0,10));
+ const [status,setStatus]=useState("PRESENT"),[fullName,setFullName]=useState(""),[phone,setPhone]=useState(""),[email,setEmail]=useState(""),[relationship,setRelationship]=useState("");
+ const [kind,setKind]=useState("PAYMENT"),[amount,setAmount]=useState(""),[description,setDescription]=useState(""),[year,setYear]=useState(String(new Date().getFullYear()));
+ const [title,setTitle]=useState(""),[body,setBody]=useState(""),[published,setPublished]=useState(false);
+ const [subject,setSubject]=useState(""),[code,setCode]=useState(""),[name,setName]=useState("");
+ const [membership,setMembership]=useState(""),[assignmentClass,setAssignmentClass]=useState(""),[assignmentSubject,setAssignmentSubject]=useState("");
+ const [reportLearner,setReportLearner]=useState("");
+
+ async function api<T>(path:string,options:RequestInit={}):Promise<T>{
+  const res=await fetch(API+path,{...options,headers:{"Content-Type":"application/json",Authorization:"Basic "+token,...options.headers}});
+  if(!res.ok){let message="Request failed ("+res.status+")";try{const data=await res.json();message=JSON.stringify(data);}catch{}throw new Error(message);}
+  return res.json() as Promise<T>;
+ }
+ async function load(){
+  const endpoint=endpoints[page];if(!endpoint)return;
+  setLoading(true);setError("");
+  try{const data=await api<unknown>(endpoint);setRows(Array.isArray(data)?data:(data&&typeof data==="object"?Object.entries(data as Row).map(([key,value])=>({metric:key,value})):[]));}
+  catch(e){setError(e instanceof Error?e.message:"Could not load module data.");}
+  finally{setLoading(false);}
+ }
+ useEffect(()=>{void load();},[page,token]);
+ async function submit(e:FormEvent){
+  e.preventDefault();setError("");setNotice("");
+  try{
+   if(page==="Attendance"){
+    if(!schoolClass||!student)throw new Error("Choose a class and learner.");
+    await api("/attendance/",{method:"POST",body:JSON.stringify({school_class:Number(schoolClass),date:day,records:[{student:Number(student),status}]})});
+   }else if(page==="Guardians"){
+    await api("/guardians/",{method:"POST",body:JSON.stringify({student:Number(student),full_name:fullName,phone_number:phone,email,relationship})});
+   }else if(page==="Finance"){
+    await api("/finance/accounts/",{method:"POST",body:JSON.stringify({student:Number(student),academic_year:Number(year),kind,amount:Number(amount),description,date:day})});
+   }else if(page==="Communication"){
+    await api("/announcements/",{method:"POST",body:JSON.stringify({title,body,published})});
+   }else if(page==="CBE Curriculum"){
+    await api("/strands/",{method:"POST",body:JSON.stringify({subject:Number(subject),code,name})});
+   }else if(page==="Teacher Assignments"){
+    await api("/teacher-assignments/",{method:"POST",body:JSON.stringify({membership:Number(membership),school_class:Number(assignmentClass),subject:Number(assignmentSubject)})});
+   }
+   setNotice("Saved successfully.");await load();
+  }catch(e){setError(e instanceof Error?e.message:"Could not save this record.");}
+ }
+ async function downloadReport(){
+  if(!reportLearner){setError("Choose a learner first.");return;}
+  setError("");
+  try{const res=await fetch(API+"/reports/learners/"+reportLearner+"/",{headers:{Authorization:"Basic "+token}});
+   if(!res.ok)throw new Error("Could not generate learner report ("+res.status+").");
+   const blob=await res.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="shulepulse-learner-report.csv";a.click();URL.revokeObjectURL(url);
+  }catch(e){setError(e instanceof Error?e.message:"Report download failed.");}
+ }
+ const label=(key:string)=>key.replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
+ const renderRows=()=>rows.length?<div className="table-scroll"><table><thead><tr>{Object.keys(rows[0]).map(k=><th key={k}>{label(k)}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={String(row.id??i)}>{Object.keys(rows[0]).map(k=><td key={k}>{typeof row[k]==="object"?JSON.stringify(row[k]):String(row[k]??"—")}</td>)}</tr>)}</tbody></table></div>:<p className="empty">{loading?"Loading…":"No records available yet."}</p>;
+ return <div className="assessment-workspace">
+  {error&&<div className="error-message api-message">{error}</div>}{notice&&<div className="success-message">{notice}</div>}
+  {page==="Analytics"&&<section className="panel"><div className="panel-heading"><h2>School performance analytics</h2><button className="secondary-button" onClick={()=>void load()}>Refresh</button></div><p className="form-hint">School-wide results grouped by learning area and class. Raw score averages are descriptive and should be compared within the same assessment scale.</p>{renderRows()}</section>}
+  {page==="Attendance"&&<><section className="panel form-panel"><h2>Record attendance</h2><form className="data-form" onSubmit={submit}><label>Class<select value={schoolClass} onChange={e=>setSchoolClass(e.target.value)} required><option value="">Select class</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Learner<select value={student} onChange={e=>setStudent(e.target.value)} required><option value="">Select learner</option>{learners.filter(l=>!schoolClass||classes.some(c=>c.id===Number(schoolClass))).map(l=><option key={l.id} value={l.id}>{l.first_name} {l.last_name} ({l.assessment_number})</option>)}</select></label><label>Date<input type="date" value={day} onChange={e=>setDay(e.target.value)}/></label><label>Status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="PRESENT">Present</option><option value="ABSENT">Absent</option><option value="LATE">Late</option><option value="EXCUSED">Excused</option></select></label><button className="primary-button">Save attendance</button></form></section><section className="panel"><h2>Attendance records</h2>{renderRows()}</section></>}
+  {page==="Guardians"&&<><section className="panel form-panel"><h2>Link a guardian to a learner</h2><form className="data-form" onSubmit={submit}><label>Learner<select value={student} onChange={e=>setStudent(e.target.value)} required><option value="">Select learner</option>{learners.map(l=><option key={l.id} value={l.id}>{l.first_name} {l.last_name} ({l.assessment_number})</option>)}</select></label><label>Guardian name<input value={fullName} onChange={e=>setFullName(e.target.value)} required/></label><label>Phone number<input value={phone} onChange={e=>setPhone(e.target.value)} required/></label><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Relationship<input value={relationship} onChange={e=>setRelationship(e.target.value)} placeholder="Parent / guardian"/></label><button className="primary-button">Save guardian</button></form></section><section className="panel"><h2>Guardian register</h2>{renderRows()}</section></>}
+  {page==="Finance"&&<><section className="panel form-panel"><h2>Record a fee transaction</h2><p className="form-hint">Record charges, payments or credits. This module records school accounts; online payment collection is not connected yet.</p><form className="data-form" onSubmit={submit}><label>Learner<select value={student} onChange={e=>setStudent(e.target.value)} required><option value="">Select learner</option>{learners.map(l=><option key={l.id} value={l.id}>{l.first_name} {l.last_name} ({l.assessment_number})</option>)}</select></label><label>Transaction<select value={kind} onChange={e=>setKind(e.target.value)}><option value="PAYMENT">Payment</option><option value="CHARGE">Charge</option><option value="CREDIT">Credit</option></select></label><label>Amount (KES)<input type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} required/></label><label>Academic year<input type="number" value={year} onChange={e=>setYear(e.target.value)}/></label><label>Description<input value={description} onChange={e=>setDescription(e.target.value)} required/></label><label>Date<input type="date" value={day} onChange={e=>setDay(e.target.value)}/></label><button className="primary-button">Save transaction</button></form></section><section className="panel"><h2>Learner fee balances</h2>{renderRows()}</section></>}
+  {page==="Communication"&&<><section className="panel form-panel"><h2>Create school announcement</h2><p className="form-hint">Announcements are stored in ShulePulse. SMS and email delivery require a connected messaging provider and are not sent by this form.</p><form className="data-form" onSubmit={submit}><label>Title<input value={title} onChange={e=>setTitle(e.target.value)} required/></label><label>Message<textarea value={body} onChange={e=>setBody(e.target.value)} required/></label><label className="checkbox-label"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)}/> Publish announcement</label><button className="primary-button">Save announcement</button></form></section><section className="panel"><h2>Announcements</h2>{renderRows()}</section></>}
+  {page==="CBE Curriculum"&&<><section className="panel form-panel"><h2>Add a CBE strand</h2><form className="data-form" onSubmit={submit}><label>Learning area<select value={subject} onChange={e=>setSubject(e.target.value)} required><option value="">Select learning area</option>{subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>Strand code<input value={code} onChange={e=>setCode(e.target.value)} required/></label><label>Strand name<input value={name} onChange={e=>setName(e.target.value)} required/></label><button className="primary-button">Save strand</button></form></section><section className="panel"><h2>Curriculum strands</h2>{renderRows()}</section></>}
+  {page==="Teacher Assignments"&&<><section className="panel form-panel"><h2>Assign teacher to class and learning area</h2><p className="form-hint">Use the teacher's workspace membership ID. This endpoint is restricted to administrators.</p><form className="data-form" onSubmit={submit}><label>Teacher membership ID<input type="number" value={membership} onChange={e=>setMembership(e.target.value)} required/></label><label>Class<select value={assignmentClass} onChange={e=>setAssignmentClass(e.target.value)} required><option value="">Select class</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Learning area<select value={assignmentSubject} onChange={e=>setAssignmentSubject(e.target.value)} required><option value="">Select learning area</option>{subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><button className="primary-button">Save assignment</button></form></section><section className="panel"><h2>Current teaching assignments</h2>{renderRows()}</section></>}
+  {page==="Reports"&&<section className="panel form-panel"><h2>Download learner transcript</h2><p className="form-hint">Export the learner's recorded assessments and scores as a CSV file that opens in Excel.</p><label>Learner<select value={reportLearner} onChange={e=>setReportLearner(e.target.value)}><option value="">Select learner</option>{learners.map(l=><option key={l.id} value={l.id}>{l.first_name} {l.last_name} ({l.assessment_number})</option>)}</select></label><button className="primary-button" onClick={()=>void downloadReport()}>Download learner report</button></section>}
+  {page==="Parent Portal"&&<section className="panel"><h2>Parent portal</h2><p className="form-hint">This view only returns children linked to the signed-in guardian account. A school administrator must link a guardian login to the learner before portal access works.</p>{renderRows()}</section>}
+ </div>;
+}
