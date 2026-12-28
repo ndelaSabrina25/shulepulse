@@ -1,10 +1,11 @@
 from rest_framework import filters, viewsets
 from rest_framework.generics import ListAPIView
-from rest_framework.permissions import IsAuthenticated
-from .models import GradingScale, SchoolClass, Student, Subject
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from .models import GradingScale, SchoolClass, Student, Subject, Workspace, WorkspaceMembership
 from .serializers import (
     GradingScaleSerializer, SchoolClassSerializer, StudentSerializer,
-    SubjectSerializer,
+    SubjectSerializer, WorkspaceSerializer,
 )
 
 
@@ -48,3 +49,49 @@ class SubjectViewSet(viewsets.ModelViewSet):
     search_fields = ["code", "name"]
     ordering_fields = ["code", "name"]
     ordering = ["name"]
+
+
+
+class SubscriptionPricingView(ListAPIView):
+    """Public catalogue of education sections and school monthly pricing."""
+    permission_classes = [AllowAny]
+
+    def list(self, request, *args, **kwargs):
+        return Response({
+            "currency": "KES",
+            "billing_interval": "MONTHLY",
+            "sections": [
+                {"code": "PRIMARY", "name": "Primary", "grades": list(range(1, 7))},
+                {"code": "JUNIOR_SECONDARY", "name": "Junior Secondary", "grades": list(range(7, 10))},
+                {"code": "SENIOR_SECONDARY", "name": "Senior Secondary", "grades": list(range(10, 13))},
+            ],
+            "school_pricing": [
+                {"section_count": 1, "monthly_fee_kes": 300},
+                {"section_count": 2, "monthly_fee_kes": 500},
+                {"section_count": 3, "monthly_fee_kes": 500},
+            ],
+        })
+
+
+class WorkspaceViewSet(viewsets.ModelViewSet):
+    """List member workspaces and allow owners/admins to change selected sections."""
+    serializer_class = WorkspaceSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "patch", "head", "options"]
+
+    def get_queryset(self):
+        return Workspace.objects.filter(
+            memberships__user=self.request.user,
+            memberships__is_active=True,
+            is_active=True,
+        ).distinct()
+
+    def partial_update(self, request, *args, **kwargs):
+        workspace = self.get_object()
+        membership = WorkspaceMembership.objects.filter(
+            workspace=workspace, user=request.user, is_active=True
+        ).first()
+        if not membership or membership.role not in {"OWNER", "ADMIN"}:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Only workspace owners or administrators can change education sections.")
+        return super().partial_update(request, *args, **kwargs)
