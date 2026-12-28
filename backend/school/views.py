@@ -4,13 +4,15 @@ from django.utils.crypto import get_random_string
 from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.generics import ListAPIView
+from rest_framework.views import APIView
+from rest_framework.permissions import AllowAny
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from .models import GradingScale, SchoolClass, Student, Subject, Workspace, WorkspaceMembership
 from .serializers import (
     GradingScaleSerializer, SchoolClassSerializer, StudentSerializer,
-    SubjectSerializer, WorkspaceSerializer,
+    SubjectSerializer, WorkspaceSerializer, SchoolRegistrationSerializer,
 )
 from .tenancy import get_request_membership, get_request_workspace
 from .extended_models import TeacherAssignment
@@ -182,4 +184,19 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
             "email": teacher.email,
             "temporary_password": temporary_password,
             "message": "Give this temporary password to the teacher securely. Email delivery is not configured.",
+        }, status=status.HTTP_201_CREATED)
+
+
+class SchoolRegistrationView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        serializer = SchoolRegistrationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        owner, workspace = serializer.save()
+        return Response({
+            "message": "School account created successfully. You can now sign in.",
+            "username": owner.username,
+            "workspace": {"id": workspace.id, "name": workspace.name},
         }, status=status.HTTP_201_CREATED)
