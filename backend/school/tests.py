@@ -177,6 +177,32 @@ class EducationSectionsTests(APITestCase):
             school_class = SchoolClass(name=f"Grade {grade}", grade=grade, academic_year=2026)
             self.assertEqual(school_class.education_section, section)
 
+    def test_public_school_registration_creates_owner_and_workspace(self):
+        response = self.client.post(reverse("register-school"), {
+            "school_name": "Bright Future Academy",
+            "first_name": "Mary", "last_name": "Otieno",
+            "username": "mary-owner", "email": "mary.owner@example.com",
+            "password": "StrongSchoolPass!2026", "confirm_password": "StrongSchoolPass!2026",
+            "sections": ["PRIMARY", "JUNIOR_SECONDARY"],
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        owner = get_user_model().objects.get(username="mary-owner")
+        workspace = Workspace.objects.get(pk=response.data["workspace"]["id"])
+        self.assertTrue(owner.check_password("StrongSchoolPass!2026"))
+        self.assertTrue(WorkspaceMembership.objects.filter(
+            workspace=workspace, user=owner, role="OWNER", is_active=True
+        ).exists())
+
+    def test_school_registration_rejects_mismatched_passwords(self):
+        response = self.client.post(reverse("register-school"), {
+            "school_name": "Bright Future Academy",
+            "first_name": "Mary", "last_name": "Otieno",
+            "username": "mary-owner2", "email": "mary2.owner@example.com",
+            "password": "StrongSchoolPass!2026", "confirm_password": "DifferentPass!2026",
+            "sections": ["PRIMARY"],
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+
     def test_school_owner_can_create_teacher_account(self):
         User = get_user_model()
         owner = User.objects.create_user(username="owner", password="test-password-123")
