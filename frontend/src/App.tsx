@@ -1,127 +1,42 @@
-import { useState } from "react";
-import {
-  Activity, ArrowDownRight, ArrowUpRight, BookOpen, ChartNoAxesCombined,
-  ChevronDown, CircleHelp, GraduationCap, LayoutDashboard, Menu,
-  Search, Settings, ShieldCheck, Users, X
-} from "lucide-react";
-import {
-  Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip,
-  XAxis, YAxis
-} from "recharts";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { Activity, BookOpen, GraduationCap, LayoutDashboard, LogOut, Menu, Search, ShieldCheck, Users, X } from "lucide-react";
 
-const trend = [
-  { term: "Term 1", score: 61 }, { term: "Term 2", score: 65 },
-  { term: "Term 3", score: 63 }, { term: "Term 1", score: 69 },
-  { term: "Term 2", score: 72 }, { term: "Term 3", score: 76 }
-];
+const API = (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api").replace(/\/$/, "");
+type SchoolClass = { id:number; name:string; academic_year:number; stream:string; learner_count?:number };
+type Learner = { id:number; admission_number:string; first_name:string; last_name:string; school_class:number; school_class_name:string; date_admitted:string; is_active:boolean };
+type Subject = { id:number; code:string; name:string; is_active:boolean };
+type Page = "Overview"|"Learners"|"Classes & streams"|"Subjects";
 
-const learners = [
-  { name: "Amina Otieno", code: "SP-001", className: "Grade 9 East", score: 88, status: "Excellent" },
-  { name: "Brian Mwangi", code: "SP-002", className: "Grade 9 West", score: 74, status: "On track" },
-  { name: "Faith Wanjiku", code: "SP-003", className: "Grade 8 East", score: 48, status: "Needs support" },
-  { name: "Kevin Ochieng", code: "SP-004", className: "Grade 9 East", score: 82, status: "Excellent" }
-];
+export default function App() {
+ const [page,setPage]=useState<Page>("Overview"),[user,setUser]=useState(""),[pass,setPass]=useState(""),[token,setToken]=useState("");
+ const [error,setError]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[menu,setMenu]=useState(false),[query,setQuery]=useState("");
+ const [learners,setLearners]=useState<Learner[]>([]),[classes,setClasses]=useState<SchoolClass[]>([]),[subjects,setSubjects]=useState<Subject[]>([]);
+ const [lf,setLf]=useState({admission_number:"",first_name:"",last_name:"",school_class:"",date_admitted:new Date().toISOString().slice(0,10),is_active:true});
+ const [cf,setCf]=useState({name:"",academic_year:String(new Date().getFullYear()),stream:""});
+ const [sf,setSf]=useState({code:"",name:""}),[editing,setEditing]=useState<number|null>(null);
 
-function App() {
-  const [active, setActive] = useState("Overview");
-  const [query, setQuery] = useState("");
-  const [menuOpen, setMenuOpen] = useState(false);
-  const nav = [
-    { label: "Overview", icon: LayoutDashboard },
-    { label: "Learners", icon: Users },
-    { label: "Classes & streams", icon: GraduationCap },
-    { label: "Subjects", icon: BookOpen },
-    { label: "Assessments", icon: Activity },
-    { label: "Analytics", icon: ChartNoAxesCombined }
-  ];
-  const filtered = learners.filter((learner) =>
-    (learner.name + learner.code + learner.className).toLowerCase().includes(query.toLowerCase())
-  );
-
-  return (
-    <div className="app-shell">
-      <aside className={`sidebar ${menuOpen ? "sidebar-open" : ""}`}>
-        <div className="brand">
-          <div className="brand-mark"><Activity size={21} /></div>
-          <div><strong>ShulePulse</strong><span>School intelligence</span></div>
-          <button className="mobile-close" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X size={19}/></button>
-        </div>
-        <div className="school-switch"><div className="school-avatar">SP</div><div><b>Sample Academy</b><span>Demo workspace</span></div><ChevronDown size={16}/></div>
-        <p className="nav-caption">WORKSPACE</p>
-        <nav>{nav.map(({label, icon: Icon}) => (
-          <button key={label} className={active === label ? "nav-item active" : "nav-item"}
-            onClick={() => { setActive(label); setMenuOpen(false); }}>
-            <Icon size={18}/><span>{label}</span>
-          </button>
-        ))}</nav>
-        <div className="sidebar-bottom">
-          <button className="nav-item"><Settings size={18}/><span>Settings</span></button>
-          <button className="nav-item"><CircleHelp size={18}/><span>Help centre</span></button>
-          <div className="profile"><div className="profile-avatar">AD</div><div><b>School Admin</b><span>Administrator</span></div><ChevronDown size={15}/></div>
-        </div>
-      </aside>
-
-      <main className="main-area">
-        <header className="topbar">
-          <button className="mobile-menu" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu/></button>
-          <div className="crumb">Workspace <span>/</span> <b>{active}</b></div>
-          <div className="top-actions"><span className="term-pill"><span/> Academic year 2026</span><div className="top-avatar">AD</div></div>
-        </header>
-        <div className="page-content">
-          <div className="welcome-row">
-            <div><p className="eyebrow">MONDAY, 28 DECEMBER 2026</p><h1>{active === "Overview" ? "Good morning, Admin" : active}</h1>
-              <p className="subheading">{active === "Overview" ? "Here’s what is happening across your school." : `Manage and review your school's ${active.toLowerCase()}.`}</p>
-            </div>
-            <button className="primary-button" onClick={() => setActive("Assessments")}> + &nbsp; New assessment</button>
-          </div>
-
-          {active === "Overview" ? <>
-            <div className="notice"><ShieldCheck size={18}/><span><b>Demo workspace</b> — all learner records and figures shown here are fictional sample data.</span></div>
-            <section className="stat-grid">
-              <article className="stat-card"><div className="stat-top"><span>Total learners</span><span className="stat-icon blue"><Users size={19}/></span></div><strong>1,248</strong><div className="stat-foot positive"><ArrowUpRight size={15}/> 8.2% <span>vs last term</span></div></article>
-              <article className="stat-card"><div className="stat-top"><span>Active classes</span><span className="stat-icon purple"><GraduationCap size={19}/></span></div><strong>32</strong><div className="stat-foot muted">Across all grade levels</div></article>
-              <article className="stat-card"><div className="stat-top"><span>Average performance</span><span className="stat-icon green"><ChartNoAxesCombined size={19}/></span></div><strong>68.4<span className="small-unit">%</span></strong><div className="stat-foot positive"><ArrowUpRight size={15}/> 4.6% <span>vs last term</span></div></article>
-              <article className="stat-card"><div className="stat-top"><span>Need support</span><span className="stat-icon orange"><Activity size={19}/></span></div><strong>86</strong><div className="stat-foot warning"><ArrowDownRight size={15}/> 2.1% <span>vs last term</span></div></article>
-            </section>
-
-            <section className="content-grid">
-              <article className="panel performance-panel">
-                <div className="panel-heading"><div><h2>Performance overview</h2><p>Average learner scores over recent terms</p></div><button className="select-button">All classes <ChevronDown size={15}/></button></div>
-                <div className="chart-legend"><span/> Average score (%)</div>
-                <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><AreaChart data={trend} margin={{top:12,right:8,left:-18,bottom:0}}>
-                  <defs><linearGradient id="scoreFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#2b75d6" stopOpacity={0.2}/><stop offset="95%" stopColor="#2b75d6" stopOpacity={0.01}/></linearGradient></defs>
-                  <CartesianGrid stroke="#edf1f6" strokeDasharray="4 4" vertical={false}/>
-                  <XAxis dataKey="term" tick={{fontSize:11,fill:"#8793a5"}} axisLine={false} tickLine={false}/>
-                  <YAxis domain={[0,100]} tick={{fontSize:11,fill:"#8793a5"}} axisLine={false} tickLine={false}/>
-                  <Tooltip contentStyle={{borderRadius:10,border:"1px solid #e7edf5",fontSize:12}}/>
-                  <Area type="monotone" dataKey="score" stroke="#2874d0" strokeWidth={2.5} fill="url(#scoreFill)" />
-                </AreaChart></ResponsiveContainer></div>
-              </article>
-              <article className="panel insight-panel">
-                <div className="panel-heading"><div><h2>Learner insights</h2><p>Performance distribution</p></div><span className="insight-dots">•••</span></div>
-                <div className="insight-total"><strong>1,248</strong><span>learners assessed</span></div>
-                <div className="distribution"><div className="dist-row"><span className="dot excellent"/><span>Exceeding expectations</span><b>28%</b></div><div className="dist-bar"><i style={{width:"28%",background:"#239b73"}}/></div>
-                  <div className="dist-row"><span className="dot meeting"/><span>Meeting expectations</span><b>46%</b></div><div className="dist-bar"><i style={{width:"46%",background:"#3985dc"}}/></div>
-                  <div className="dist-row"><span className="dot approaching"/><span>Approaching expectations</span><b>19%</b></div><div className="dist-bar"><i style={{width:"19%",background:"#e8a33d"}}/></div>
-                  <div className="dist-row"><span className="dot below"/><span>Below expectations</span><b>7%</b></div><div className="dist-bar"><i style={{width:"7%",background:"#d76a67"}}/></div>
-                </div>
-              </article>
-            </section>
-
-            <section className="panel learners-panel">
-              <div className="panel-heading learners-heading"><div><h2>Recent learner performance</h2><p>A quick look at selected learner records</p></div><button className="text-button" onClick={() => setActive("Learners")}>View all learners <ArrowUpRight size={15}/></button></div>
-              <div className="table-tools"><div className="search-box"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search learners..." /></div><span className="sample-label">SAMPLE RECORDS</span></div>
-              <div className="table-scroll"><table><thead><tr><th>LEARNER</th><th>ADMISSION NO.</th><th>CLASS</th><th>AVERAGE SCORE</th><th>STATUS</th></tr></thead>
-                <tbody>{filtered.map((learner)=><tr key={learner.code}><td><div className="learner-name"><span>{learner.name.split(" ").map(n=>n[0]).join("")}</span><b>{learner.name}</b></div></td><td>{learner.code}</td><td>{learner.className}</td><td><b>{learner.score}%</b></td><td><span className={`status ${learner.status==="Excellent"?"status-good":learner.status==="On track"?"status-track":"status-low"}`}>{learner.status}</span></td></tr>)}
-                {filtered.length===0 && <tr><td colSpan={5} className="empty">No matching sample learners.</td></tr>}</tbody></table></div>
-            </section>
-          </> : <section className="panel placeholder-panel"><div className="placeholder-icon"><Activity size={24}/></div><h2>{active} module</h2><p>This workspace section is scaffolded for the next development milestone. The overview currently uses fictional sample data.</p><button className="primary-button" onClick={()=>setActive("Overview")}>Back to overview</button></section>}
-          <footer>© 2026 ShulePulse <span>Built for better learning outcomes.</span></footer>
-        </div>
-      </main>
-      {menuOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={()=>setMenuOpen(false)}/>}
-    </div>
-  );
+ const request=useCallback(async <T,>(path:string,options:RequestInit={}):Promise<T>=>{
+  const response=await fetch(API+path,{...options,headers:{"Content-Type":"application/json",...(token?{Authorization:"Basic "+token}:{}),...options.headers}});
+  if(!response.ok){let detail="Request failed ("+response.status+")";try{const data=await response.json();detail=Object.entries(data).map(([k,v])=>k+": "+String(Array.isArray(v)?v.join(", "):v)).join(" · ")||detail;}catch{}throw new Error(detail);}
+  if(response.status===204)return undefined as T;return response.json() as Promise<T>;
+ },[token]);
+ const refresh=useCallback(async()=>{if(!token)return;setBusy(true);setError("");try{const values=await Promise.all([request<Learner[]>("/learners/"),request<SchoolClass[]>("/classes/"),request<Subject[]>("/subjects/")]);setLearners(values[0]);setClasses(values[1]);setSubjects(values[2]);}catch(e){setError(e instanceof Error?e.message:"Unable to load records.");}finally{setBusy(false);}},[request,token]);
+ useEffect(()=>{if(token)void refresh();},[token,refresh]);
+ async function login(e:FormEvent){e.preventDefault();setBusy(true);setError("");const encoded=btoa(user+":"+pass);try{const res=await fetch(API+"/classes/",{headers:{Authorization:"Basic "+encoded}});if(!res.ok)throw new Error(res.status===401?"Invalid login or account has no API access.":"Cannot connect to the API (HTTP "+res.status+").");setToken(encoded);setPass("");}catch(e){setError(e instanceof Error?e.message:"Connection failed.");}finally{setBusy(false);}}
+ async function saveLearner(e:FormEvent){e.preventDefault();setError("");setMessage("");try{const body={...lf,school_class:Number(lf.school_class)};if(editing)await request("/learners/"+editing+"/",{method:"PATCH",body:JSON.stringify(body)});else await request("/learners/",{method:"POST",body:JSON.stringify(body)});setMessage(editing?"Learner updated.":"Learner registered.");setEditing(null);setLf({admission_number:"",first_name:"",last_name:"",school_class:"",date_admitted:new Date().toISOString().slice(0,10),is_active:true});await refresh();}catch(e){setError(e instanceof Error?e.message:"Could not save learner.");}}
+ async function removeLearner(id:number){if(!window.confirm("Delete this learner record?"))return;try{await request("/learners/"+id+"/",{method:"DELETE"});setMessage("Learner deleted.");await refresh();}catch(e){setError(e instanceof Error?e.message:"Delete failed.");}}
+ async function saveClass(e:FormEvent){e.preventDefault();try{await request("/classes/",{method:"POST",body:JSON.stringify({...cf,academic_year:Number(cf.academic_year)})});setCf({name:"",academic_year:String(new Date().getFullYear()),stream:""});setMessage("Class created.");await refresh();}catch(e){setError(e instanceof Error?e.message:"Could not create class.");}}
+ async function saveSubject(e:FormEvent){e.preventDefault();try{await request("/subjects/",{method:"POST",body:JSON.stringify(sf)});setSf({code:"",name:""});setMessage("Subject added.");await refresh();}catch(e){setError(e instanceof Error?e.message:"Could not add subject.");}}
+ const shown=useMemo(()=>learners.filter(l=>(l.first_name+" "+l.last_name+" "+l.admission_number+" "+l.school_class_name).toLowerCase().includes(query.toLowerCase())),[learners,query]);
+ const nav=[["Overview",LayoutDashboard],["Learners",Users],["Classes & streams",GraduationCap],["Subjects",BookOpen]] as const;
+ if(!token)return <div className="auth-screen"><form className="auth-card" onSubmit={login}><div className="brand-mark auth-mark"><Activity/></div><h1>Welcome to ShulePulse</h1><p>Sign in with your Django staff account to manage school records.</p><label>Username<input value={user} onChange={e=>setUser(e.target.value)} autoComplete="username" required/></label><label>Password<input type="password" value={pass} onChange={e=>setPass(e.target.value)} autoComplete="current-password" required/></label>{error&&<p className="error-message">{error}</p>}<button className="primary-button full-button" disabled={busy}>{busy?"Connecting…":"Sign in"}</button><small>API: {API}</small></form></div>;
+ return <div className="app-shell">
+  <aside className={"sidebar "+(menu?"sidebar-open":"")}><div className="brand"><div className="brand-mark"><Activity/></div><div><strong>ShulePulse</strong><span>School intelligence</span></div><button className="mobile-close" onClick={()=>setMenu(false)}><X/></button></div><div className="school-switch"><div className="school-avatar">SP</div><div><b>School workspace</b><span>Live database</span></div><ShieldCheck/></div><p className="nav-caption">WORKSPACE</p><nav>{nav.map(([label,Icon])=><button key={label} className={"nav-item "+(page===label?"active":"")} onClick={()=>{setPage(label);setMenu(false);setQuery("");}}><Icon size={18}/><span>{label}</span></button>)}</nav><div className="sidebar-bottom"><button className="nav-item" onClick={()=>{setToken("");setLearners([]);setClasses([]);setSubjects([]);}}><LogOut size={18}/>Sign out</button><div className="profile"><div className="profile-avatar">AD</div><div><b>{user}</b><span>Authenticated</span></div></div></div></aside>
+  <main className="main-area"><header className="topbar"><button className="mobile-menu" onClick={()=>setMenu(true)}><Menu/></button><div className="crumb">Workspace / <b>{page}</b></div><span className="connected-tag">API connected</span></header><div className="page-content"><div className="welcome-row"><div><p className="eyebrow">SCHOOL MANAGEMENT WORKSPACE</p><h1>{page}</h1><p className="subheading">Manage live school records stored in your Django database.</p></div></div>
+  {error&&<div className="error-message api-message">{error}</div>}{message&&<div className="success-message">{message}</div>}{busy&&<p className="loading-message">Loading records…</p>}
+  {page==="Overview"&&<><div className="notice"><ShieldCheck/><span>Live database records — no sample learner data is used in these totals.</span></div><section className="stat-grid"><article className="stat-card"><div className="stat-top">Total learners</div><strong>{learners.length}</strong></article><article className="stat-card"><div className="stat-top">Classes & streams</div><strong>{classes.length}</strong></article><article className="stat-card"><div className="stat-top">Subjects</div><strong>{subjects.length}</strong></article><article className="stat-card"><div className="stat-top">Active learners</div><strong>{learners.filter(l=>l.is_active).length}</strong></article></section><section className="panel"><h2>Recent learner registrations</h2><div className="table-scroll"><table><thead><tr><th>LEARNER</th><th>ADMISSION NO.</th><th>CLASS</th><th>STATUS</th></tr></thead><tbody>{learners.slice(0,8).map(l=><tr key={l.id}><td>{l.first_name} {l.last_name}</td><td>{l.admission_number}</td><td>{l.school_class_name}</td><td>{l.is_active?"Active":"Inactive"}</td></tr>)}{!learners.length&&<tr><td colSpan={4} className="empty">No learners registered yet.</td></tr>}</tbody></table></div></section></>}
+  {page==="Learners"&&<><section className="panel form-panel"><h2>{editing?"Edit learner":"Register a learner"}</h2><form className="data-form" onSubmit={saveLearner}><label>Admission number<input value={lf.admission_number} onChange={e=>setLf({...lf,admission_number:e.target.value})} required/></label><label>First name<input value={lf.first_name} onChange={e=>setLf({...lf,first_name:e.target.value})} required/></label><label>Last name<input value={lf.last_name} onChange={e=>setLf({...lf,last_name:e.target.value})} required/></label><label>Class / stream<select value={lf.school_class} onChange={e=>setLf({...lf,school_class:e.target.value})} required><option value="">Choose class</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name} {c.stream?"- "+c.stream:""} ({c.academic_year})</option>)}</select></label><label>Date admitted<input type="date" value={lf.date_admitted} onChange={e=>setLf({...lf,date_admitted:e.target.value})} required/></label><label className="checkbox-label"><input type="checkbox" checked={lf.is_active} onChange={e=>setLf({...lf,is_active:e.target.checked})}/> Active learner</label><div className="form-actions"><button className="primary-button" disabled={!classes.length}>{editing?"Save changes":"Register learner"}</button>{editing&&<button type="button" className="secondary-button" onClick={()=>setEditing(null)}>Cancel</button>}</div></form>{!classes.length&&<p className="form-hint">Create a class before registering learners.</p>}</section><section className="panel"><div className="panel-heading"><h2>Learner register ({shown.length})</h2><button className="secondary-button" onClick={()=>void refresh()}>Refresh</button></div><div className="search-box"><Search size={16}/><input placeholder="Search learners…" value={query} onChange={e=>setQuery(e.target.value)}/></div><div className="table-scroll"><table><thead><tr><th>LEARNER</th><th>ADMISSION NO.</th><th>CLASS</th><th>DATE ADMITTED</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>{shown.map(l=><tr key={l.id}><td>{l.first_name} {l.last_name}</td><td>{l.admission_number}</td><td>{l.school_class_name}</td><td>{l.date_admitted}</td><td>{l.is_active?"Active":"Inactive"}</td><td><button className="table-action" onClick={()=>{setEditing(l.id);setLf({admission_number:l.admission_number,first_name:l.first_name,last_name:l.last_name,school_class:String(l.school_class),date_admitted:l.date_admitted,is_active:l.is_active});}}>Edit</button><button className="table-action danger-text" onClick={()=>void removeLearner(l.id)}>Delete</button></td></tr>)}{!shown.length&&<tr><td colSpan={6} className="empty">No matching learners.</td></tr>}</tbody></table></div></section></>}
+  {page==="Classes & streams"&&<><section className="panel form-panel"><h2>Create class or stream</h2><form className="data-form" onSubmit={saveClass}><label>Class / grade<input value={cf.name} onChange={e=>setCf({...cf,name:e.target.value})} required placeholder="Grade 10"/></label><label>Academic year<input type="number" min="2000" max="2100" value={cf.academic_year} onChange={e=>setCf({...cf,academic_year:e.target.value})} required/></label><label>Stream (optional)<input value={cf.stream} onChange={e=>setCf({...cf,stream:e.target.value})} placeholder="East"/></label><div className="form-actions"><button className="primary-button">Create class</button></div></form></section><section className="panel"><h2>Classes and streams</h2><div className="table-scroll"><table><thead><tr><th>CLASS</th><th>STREAM</th><th>YEAR</th><th>LEARNERS</th></tr></thead><tbody>{classes.map(c=><tr key={c.id}><td>{c.name}</td><td>{c.stream||"—"}</td><td>{c.academic_year}</td><td>{c.learner_count??learners.filter(l=>l.school_class===c.id).length}</td></tr>)}{!classes.length&&<tr><td colSpan={4} className="empty">No classes created.</td></tr>}</tbody></table></div></section></>}
+  {page==="Subjects"&&<><section className="panel form-panel"><h2>Add a subject</h2><form className="data-form" onSubmit={saveSubject}><label>Subject code<input value={sf.code} onChange={e=>setSf({...sf,code:e.target.value.toUpperCase()})} required placeholder="MAT"/></label><label>Subject name<input value={sf.name} onChange={e=>setSf({...sf,name:e.target.value})} required placeholder="Mathematics"/></label><div className="form-actions"><button className="primary-button">Add subject</button></div></form></section><section className="panel"><h2>Subject catalogue</h2><div className="table-scroll"><table><thead><tr><th>CODE</th><th>SUBJECT</th><th>STATUS</th></tr></thead><tbody>{subjects.map(s=><tr key={s.id}><td>{s.code}</td><td>{s.name}</td><td>{s.is_active?"Active":"Inactive"}</td></tr>)}{!subjects.length&&<tr><td colSpan={3} className="empty">No subjects added.</td></tr>}</tbody></table></div></section></>}
+  <footer>© 2026 ShulePulse <span>School records from the connected database.</span></footer></div></main>{menu&&<button className="mobile-scrim" onClick={()=>setMenu(false)} aria-label="Close navigation"/>}</div>;
 }
-
-export default App;
