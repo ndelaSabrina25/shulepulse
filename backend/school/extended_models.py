@@ -1,0 +1,156 @@
+"""Additional tenant-scoped modules for the ShulePulse platform."""
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+
+class Strand(models.Model):
+    workspace = models.ForeignKey("school.Workspace", on_delete=models.CASCADE, related_name="strands")
+    subject = models.ForeignKey("school.Subject", on_delete=models.CASCADE, related_name="strands")
+    code = models.CharField(max_length=30)
+    name = models.CharField(max_length=160)
+    class Meta:
+        ordering = ["subject__name", "name"]
+        constraints = [models.UniqueConstraint(fields=["workspace", "subject", "code"], name="unique_strand_code_workspace")]
+    def __str__(self): return f"{self.subject.name}: {self.name}"
+
+
+class SubStrand(models.Model):
+    workspace = models.ForeignKey("school.Workspace", on_delete=models.CASCADE, related_name="sub_strands")
+    strand = models.ForeignKey(Strand, on_delete=models.CASCADE, related_name="sub_strands")
+    code = models.CharField(max_length=30)
+    name = models.CharField(max_length=160)
+    class Meta:
+        ordering = ["strand__name", "name"]
+        constraints = [models.UniqueConstraint(fields=["workspace", "strand", "code"], name="unique_substrand_code_workspace")]
+    def __str__(self): return self.name
+
+
+class LearnerProgress(models.Model):
+    class Level(models.TextChoices):
+        EE = "EE", "Exceeding Expectation"
+        ME = "ME", "Meeting Expectation"
+        AE = "AE", "Approaching Expectation"
+        BE = "BE", "Below Expectation"
+    workspace = models.ForeignKey("school.Workspace", on_delete=models.CASCADE, related_name="learner_progress")
+    student = models.ForeignKey("school.Student", on_delete=models.CASCADE, related_name="cbe_progress")
+    sub_strand = models.ForeignKey(SubStrand, on_delete=models.PROTECT, related_name="learner_progress")
+    assessment = models.ForeignKey("school.Assessment", on_delete=models.CASCADE, related_name="cbe_evidence")
+    level = models.CharField(max_length=2, choices=Level.choices)
+    teacher_comment = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        ordering = ["-recorded_at"]
+        constraints = [models.UniqueConstraint(fields=["student", "sub_strand", "assessment"], name="unique_learner_substrand_assessment")]
+
+
+class Guardian(models.Model):
+    workspace = models.ForeignKey("school.Workspace", on_delete=models.CASCADE, related_name="guardians")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="guardian_profiles")
+    full_name = models.CharField(max_length=180)
+    phone_number = models.CharField(max_length=30)
+    email = models.EmailField(blank=True)
+    relationship = models.CharField(max_length=60, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        ordering = ["full_name"]
+        constraints = [models.UniqueConstraint(fields=["workspace", "user"], condition=Q(user__isnull=False), name="unique_guardian_user_workspace")]
+
+
+class LearnerGuardian(models.Model):
+    student = models.ForeignKey("school.Student", on_delete=models.CASCADE, related_name="guardian_links")
+    guardian = models.ForeignKey(Guardian, on_delete=models.CASCADE, related_name="learner_links")
+    is_primary = models.BooleanField(default=False)
+    receives_notifications = models.BooleanField(default=True)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["student", "guardian"], name="unique_learner_guardian")]
+
+
+class TeacherAssignment(models.Model):
+    membership = models.ForeignKey("school.WorkspaceMembership", on_delete=models.CASCADE, related_name="teaching_assignments")
+    school_class = models.ForeignKey("school.SchoolClass", on_delete=models.CASCADE, related_name="teacher_assignments")
+    subject = models.ForeignKey("school.Subject", on_delete=models.CASCADE, related_name="teacher_assignments")
+    assigned_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_teacher_assignments")
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["membership", "school_class", "subject"], name="unique_teacher_class_subject")]
+
+
+class AttendanceRecord(models.Model):
+    class Status(models.TextChoices):
+        PRESENT = "PRESENT", "Present"
+        ABSENT = "ABSENT", "Absent"
+        LATE = "LATE", "Late"
+        EXCUSED = "EXCUSED", "Excused"
+    workspace = models.ForeignKey("school.Workspace", on_delete=models.CASCADE, related_name="attendance_records")
+    student = models.ForeignKey("school.Student", on_delete=models.CASCADE, related_name="attendance_records")
+    school_class = models.ForeignKey("school.SchoolClass", on_delete=models.CASCADE, related_name="attendance_records")
+    attendance_date = models.DateField()
+    status = models.CharField(max_length=10, choices=Status.choices)
+    note = models.CharField(max_length=240, blank=True)
+    marked_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    updated_at = models.DateTimeField(auto_now=True)
+    class Meta:
+        ordering = ["-attendance_date", "student__last_name"]
+        constraints = [models.UniqueConstraint(fields=["student", "attendance_date"], name="unique_student_attendance_day")]
+
+
+class FeeAccount(models.Model):
+    workspace = models.ForeignKey("school.Workspace", on_delete=models.CASCADE, related_name="fee_accounts")
+    student = models.ForeignKey("school.Student", on_delete=models.PROTECT, related_name="fee_accounts")
+    academic_year = models.PositiveSmallIntegerField()
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["student", "academic_year"], name="unique_student_fee_year")]
+
+
+class FeeTransaction(models.Model):
+    class Kind(models.TextChoices):
+        CHARGE = "CHARGE", "Charge"
+        PAYMENT = "PAYMENT", "Payment"
+        CREDIT = "CREDIT", "Credit"
+    account = models.ForeignKey(FeeAccount, on_delete=models.CASCADE, related_name="transactions")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    description = models.CharField(max_length=180)
+    reference = models.CharField(max_length=100, blank=True)
+    transaction_date = models.DateField()
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        ordering = ["-transaction_date", "-id"]
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="fee_transaction_positive_amount")]
+
+
+class Announcement(models.Model):
+    workspace = models.ForeignKey("school.Workspace", on_delete=models.CASCADE, related_name="announcements")
+    title = models.CharField(max_length=180)
+    body = models.TextField()
+    target_section = models.CharField(max_length=30, blank=True)
+    published = models.BooleanField(default=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+    class Meta: ordering = ["-created_at"]
+
+
+class MessageDelivery(models.Model):
+    class Channel(models.TextChoices):
+        SMS = "SMS", "SMS"
+        EMAIL = "EMAIL", "Email"
+        IN_APP = "IN_APP", "In-app"
+    class Status(models.TextChoices):
+        QUEUED = "QUEUED", "Queued"
+        SENT = "SENT", "Sent"
+        FAILED = "FAILED", "Failed"
+    workspace = models.ForeignKey("school.Workspace", on_delete=models.CASCADE, related_name="message_deliveries")
+    guardian = models.ForeignKey(Guardian, null=True, blank=True, on_delete=models.SET_NULL, related_name="message_deliveries")
+    channel = models.CharField(max_length=10, choices=Channel.choices)
+    recipient = models.CharField(max_length=180)
+    message = models.TextField()
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.QUEUED)
+    provider_reference = models.CharField(max_length=120, blank=True)
+    failure_reason = models.CharField(max_length=240, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
