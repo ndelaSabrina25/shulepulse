@@ -297,45 +297,144 @@ class ParentPortalView(APIView):
 
 class LearnerReportView(APIView):
     permission_classes = [IsAuthenticated]
+
     def get(self, request, student_id):
-        w=get_request_workspace(request)
-        try: student=Student.objects.select_related("school_class", "workspace").get(pk=student_id,workspace=w)
-        except Student.DoesNotExist: raise ValidationError("Learner not found in this school.")
-        membership=get_request_membership(request)
-        if membership.role == "TEACHER" and not TeacherAssignment.objects.filter(membership=membership,school_class=student.school_class).exists():
+        workspace = get_request_workspace(request)
+        try:
+            student = Student.objects.select_related("school_class", "workspace").get(
+                pk=student_id, workspace=workspace
+            )
+        except Student.DoesNotExist:
+            raise ValidationError("Learner not found in this school.")
+
+        membership = get_request_membership(request)
+        if membership.role == "TEACHER" and not TeacherAssignment.objects.filter(
+            membership=membership, school_class=student.school_class
+        ).exists():
             raise PermissionDenied("You can only download reports for learners in your assigned classes.")
-        results=list(AssessmentResult.objects.filter(student=student).select_related("assessment__subject","assessment__grading_scale").order_by("assessment__academic_year","assessment__term","assessment__assessment_date","assessment__subject__name"))
-        buffer=BytesIO()
-        document=SimpleDocTemplate(buffer,pagesize=A4,rightMargin=16*mm,leftMargin=16*mm,topMargin=16*mm,bottomMargin=16*mm)
-        styles=getSampleStyleSheet()
-        story=[Paragraph(student.workspace.name,styles["Title"]),Paragraph("LEARNER ACADEMIC TRANSCRIPT",styles["Heading2"]),Spacer(1,8)]
-        details=[
-            ["Learner",f"{student.first_name} {student.last_name}","Assessment number",student.assessment_number],
-            ["Class",student.school_class.name,"Record","All recorded assessments"],
+
+        results = list(
+            AssessmentResult.objects.filter(student=student)
+            .select_related("assessment__subject", "assessment__grading_scale")
+            .order_by("assessment__academic_year", "assessment__term",
+                      "assessment__assessment_date", "assessment__subject__name",
+                      "assessment__title")
+        )
+        buffer = BytesIO()
+        document = SimpleDocTemplate(
+            buffer, pagesize=A4, rightMargin=14*mm, leftMargin=14*mm,
+            topMargin=14*mm, bottomMargin=14*mm
+        )
+        styles = getSampleStyleSheet()
+        story = [
+            Paragraph(student.workspace.name, styles["Title"]),
+            Paragraph("LEARNER ACADEMIC TRANSCRIPT", styles["Heading2"]),
+            Spacer(1, 8),
         ]
-        info=Table(details,colWidths=[28*mm,58*mm,34*mm,58*mm])
-        info.setStyle(TableStyle([("BACKGROUND",(0,0),(0,-1),colors.HexColor("#eaf1f8")),("BACKGROUND",(2,0),(2,-1),colors.HexColor("#eaf1f8")),("GRID",(0,0),(-1,-1),0.4,colors.HexColor("#cbd5e1")),("VALIGN",(0,0),(-1,-1),"MIDDLE"),("PADDING",(0,0),(-1,-1),6)]))
-        story.extend([info,Spacer(1,12)])
-        rows=[["Year","Term","Assessment","Learning area","Score","Max","Percentage","CBE level","Rank"]]
-        percentages=[]
+        details = [
+            ["Learner", f"{student.first_name} {student.last_name}",
+             "Assessment number", student.assessment_number],
+            ["Class", student.school_class.name, "Academic year",
+             str(student.school_class.academic_year)],
+        ]
+        info = Table(details, colWidths=[27*mm, 58*mm, 31*mm, 59*mm])
+        info.setStyle(TableStyle([
+            ("BACKGROUND", (0,0), (0,-1), colors.HexColor("#eaf1f8")),
+            ("BACKGROUND", (2,0), (2,-1), colors.HexColor("#eaf1f8")),
+            ("GRID", (0,0), (-1,-1), 0.4, colors.HexColor("#cbd5e1")),
+            ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+            ("PADDING", (0,0), (-1,-1), 6),
+        ]))
+        story.extend([info, Spacer(1, 12)])
+
+        if results:
+            summary = {}
+            for result in results:
+                subject = result.assessment.subject.name
+                pct = (result.score / result.assessment.maximum_score * 100
+                       if result.assessment.maximum_score else Decimal("0"))
+                summary.setdefault(subject, []).append(pct)
+            summary_rows = [["Learning area", "Assessments recorded", "Average percentage"]]
+            for subject, values in sorted(summary.items()):
+                summary_rows.append([subject, str(len(values)),
+                                     f"{(sum(values) / len(values)):.2f}%"])
+            summary_table = Table(summary_rows, repeatRows=1,
+                                  colWidths=[75*mm, 45*mm, 55*mm])
+            summary_table.setStyle(TableStyle([
+                ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#17365d")),
+                ("TEXTCOLOR", (0,0), (-1,0), colors.white),
+                ("GRID", (0,0), (-1,-1), 0.35, colors.HexColor("#cbd5e1")),
+                ("ROWBACKGROUNDS", (0,1), (-1,-1),
+                 [colors.white, colors.HexColor("#f4f7fb")]),
+                ("FONTSIZE", (0,0), (-1,-1), 8),
+                ("PADDING", (0,0), (-1,-1), 5),
+            ]))
+            story.extend([Paragraph("Learning area summary", styles["Heading3"]),
+                          summary_table, Spacer(1, 12)])
+
+        rows = [["Year", "Term", "Assessment", "Learning area", "Score",
+                 "Max", "Percent", "CBE level", "Position"]]
         for result in results:
-            percentage=(result.score/result.assessment.maximum_score*100) if result.assessment.maximum_score else Decimal("0")
-            percentages.append(percentage)
-            grade=grade_percentage(result.score,result.assessment.maximum_score,result.assessment.grading_scale)
-            higher_scores=AssessmentResult.objects.filter(assessment=result.assessment,student__school_class=student.school_class,score__gt=result.score).count()
-            position=higher_scores+1
-            rows.append([str(result.assessment.academic_year),result.assessment.term.replace("_"," ").title(),result.assessment.title,result.assessment.subject.name,str(result.score),str(result.assessment.maximum_score),f"{percentage:.2f}%",grade.get("grade") or "—",str(position)])
-        if not results: rows.append(["—","—","No marks recorded yet","—","—","—","—","—","—"])
-        marks=Table(rows,repeatRows=1,colWidths=[12*mm,15*mm,31*mm,29*mm,14*mm,13*mm,18*mm,15*mm,11*mm])
-        marks.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#17365d")),("TEXTCOLOR",(0,0),(-1,0),colors.white),("GRID",(0,0),(-1,-1),0.35,colors.HexColor("#cbd5e1")),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#f4f7fb")]),("FONTSIZE",(0,0),(-1,-1),7),("VALIGN",(0,0),(-1,-1),"MIDDLE"),("PADDING",(0,0),(-1,-1),5)]))
-        story.extend([marks,Spacer(1,10)])
-        if percentages:
-            average=sum(percentages)/len(percentages)
-            story.append(Paragraph(f"Average percentage across recorded assessment entries: <b>{average:.2f}%</b>",styles["Heading3"]))
-        story.extend([Spacer(1,12),Paragraph("This transcript reflects marks currently saved in ShulePulse. It does not include assessments for which marks have not yet been entered.",styles["Italic"]),Spacer(1,8),Paragraph(f"Generated: {timezone.localtime():%d %B %Y, %H:%M}",styles["Normal"])])
+            assessment = result.assessment
+            percentage = (result.score / assessment.maximum_score * 100
+                          if assessment.maximum_score else Decimal("0"))
+            grade = grade_percentage(result.score, assessment.maximum_score,
+                                     assessment.grading_scale)
+            higher = AssessmentResult.objects.filter(
+                assessment=assessment, student__school_class=student.school_class,
+                score__gt=result.score
+            ).count()
+            rows.append([
+                str(assessment.academic_year),
+                assessment.term.replace("_", " ").title(),
+                assessment.title, assessment.subject.name, str(result.score),
+                str(assessment.maximum_score), f"{percentage:.2f}%",
+                grade.get("grade") or "—", str(higher + 1),
+            ])
+        if not results:
+            rows.append(["—", "—", "No marks recorded yet", "—", "—", "—", "—", "—", "—"])
+        marks = Table(rows, repeatRows=1,
+                      colWidths=[12*mm, 15*mm, 31*mm, 29*mm, 14*mm,
+                                 13*mm, 18*mm, 15*mm, 11*mm])
+        marks.setStyle(TableStyle([
+            ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#17365d")),
+            ("TEXTCOLOR", (0,0), (-1,0), colors.white),
+            ("GRID", (0,0), (-1,-1), 0.35, colors.HexColor("#cbd5e1")),
+            ("ROWBACKGROUNDS", (0,1), (-1,-1),
+             [colors.white, colors.HexColor("#f4f7fb")]),
+            ("FONTSIZE", (0,0), (-1,-1), 6.5),
+            ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+            ("PADDING", (0,0), (-1,-1), 4),
+        ]))
+        story.extend([Paragraph("Assessment-by-assessment record", styles["Heading3"]),
+                      marks, Spacer(1, 10)])
+        if results:
+            all_percentages = [
+                (r.score / r.assessment.maximum_score * 100)
+                for r in results if r.assessment.maximum_score
+            ]
+            if all_percentages:
+                average = sum(all_percentages) / len(all_percentages)
+                story.append(Paragraph(
+                    f"Overall average across recorded assessment entries: <b>{average:.2f}%</b>",
+                    styles["Heading3"]
+                ))
+        story.extend([
+            Spacer(1, 12),
+            Paragraph(
+                "This transcript reflects marks currently saved in ShulePulse. "
+                "Learning areas or assessments without recorded marks are not represented.",
+                styles["Italic"
+                ],
+            ),
+            Spacer(1, 8),
+            Paragraph(f"Generated: {timezone.localtime():%d %B %Y, %H:%M}", styles["Normal"]),
+        ])
         document.build(story)
-        response=HttpResponse(buffer.getvalue(),content_type="application/pdf")
-        response["Content-Disposition"]=f'attachment; filename="shulepulse-transcript-{student.assessment_number}.pdf"'
+        response = HttpResponse(buffer.getvalue(), content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'attachment; filename="shulepulse-transcript-{student.assessment_number}.pdf"'
+        )
         return response
 
 
@@ -388,20 +487,89 @@ class CommunicationQueueView(APIView):
 
 
 class ClassReportView(APIView):
+    """Download a class broadsheet: one learner per row, one learning area per column."""
     permission_classes = [IsAuthenticated]
+
     def get(self, request, class_id):
-        w=get_request_workspace(request)
-        try: school_class=SchoolClass.objects.get(pk=class_id,workspace=w)
-        except SchoolClass.DoesNotExist: raise ValidationError("Class not found in this school.")
-        membership=get_request_membership(request)
-        if membership.role == "TEACHER" and not TeacherAssignment.objects.filter(membership=membership,school_class=school_class).exists():
+        workspace = get_request_workspace(request)
+        try:
+            school_class = SchoolClass.objects.get(pk=class_id, workspace=workspace)
+        except SchoolClass.DoesNotExist:
+            raise ValidationError("Class not found in this school.")
+
+        membership = get_request_membership(request)
+        if membership.role == "TEACHER" and not TeacherAssignment.objects.filter(
+            membership=membership, school_class=school_class
+        ).exists():
             raise PermissionDenied("You can only download reports for your assigned classes.")
-        response=HttpResponse(content_type="text/csv")
-        response["Content-Disposition"]=f'attachment; filename="shulepulse-class-{school_class.id}-report.csv"'
-        writer=csv.writer(response)
-        writer.writerow(["Assessment number","Learner","Learning area","Assessment","Score","Maximum","Percentage"])
-        results=AssessmentResult.objects.filter(student__school_class=school_class).select_related("student","assessment__subject")
-        for r in results:
-            pct=(r.score/r.assessment.maximum_score*100) if r.assessment.maximum_score else 0
-            writer.writerow([r.student.assessment_number,f"{r.student.first_name} {r.student.last_name}",r.assessment.subject.name,r.assessment.title,r.score,r.assessment.maximum_score,round(float(pct),2)])
+
+        assessments = Assessment.objects.filter(school_class=school_class).select_related("subject")
+        year = request.query_params.get("academic_year")
+        term = request.query_params.get("term")
+        if year:
+            assessments = assessments.filter(academic_year=year)
+        if term:
+            assessments = assessments.filter(term=term)
+
+        subject_names = list(assessments.order_by("subject__name")
+                             .values_list("subject__name", flat=True).distinct())
+        learners = list(Student.objects.filter(
+            workspace=workspace, school_class=school_class, is_active=True
+        ).order_by("last_name", "first_name", "assessment_number"))
+        marks = AssessmentResult.objects.filter(
+            student__in=learners, assessment__in=assessments
+        ).select_related("assessment__subject", "assessment")
+        grouped = {}
+        for mark in marks:
+            key = (mark.student_id, mark.assessment.subject.name)
+            grouped.setdefault(key, []).append(
+                (mark.score / mark.assessment.maximum_score * 100)
+                if mark.assessment.maximum_score else Decimal("0")
+            )
+
+        report_rows = []
+        for learner in learners:
+            subject_averages = []
+            row = [learner.assessment_number,
+                   f"{learner.first_name} {learner.last_name}"]
+            for subject in subject_names:
+                values = grouped.get((learner.id, subject), [])
+                average = sum(values) / len(values) if values else None
+                row.append(f"{average:.2f}" if average is not None else "")
+                if average is not None:
+                    subject_averages.append(average)
+            overall = (sum(subject_averages) / len(subject_averages)
+                       if subject_averages else None)
+            row.extend([
+                f"{overall:.2f}" if overall is not None else "",
+                str(1 + sum(
+                    1 for other in learners
+                    if other.id != learner.id and self._overall(grouped, other.id, subject_names) is not None
+                    and overall is not None
+                    and self._overall(grouped, other.id, subject_names) > overall
+                )) if overall is not None else "",
+            ])
+            report_rows.append((overall, row))
+
+        report_rows.sort(key=lambda item: (
+            item[0] is None, -(item[0] or Decimal("0")), item[1][1].lower()
+        ))
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = (
+            f'attachment; filename="shulepulse-{school_class.name.replace(" ", "-")}-broadsheet.csv"'
+        )
+        writer = csv.writer(response)
+        writer.writerow(["Assessment number", "Learner"] + subject_names +
+                        ["Overall average (%)", "Position"])
+        for _, row in report_rows:
+            writer.writerow(row)
         return response
+
+    @staticmethod
+    def _overall(grouped, learner_id, subject_names):
+        values = []
+        for subject in subject_names:
+            subject_marks = grouped.get((learner_id, subject), [])
+            if subject_marks:
+                values.append(sum(subject_marks) / len(subject_marks))
+        return sum(values) / len(values) if values else None
