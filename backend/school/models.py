@@ -1,7 +1,116 @@
-"""School, learner and configurable academic grading models."""
+"""School, learner, grading, workspace and subscription models."""
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+
+
+class Workspace(models.Model):
+    """A tenant boundary: either a school account or an independent teacher."""
+    class WorkspaceType(models.TextChoices):
+        SCHOOL = "SCHOOL", "School"
+        TEACHER = "TEACHER", "Individual teacher"
+
+    name = models.CharField(max_length=180)
+    slug = models.SlugField(max_length=190, unique=True)
+    workspace_type = models.CharField(max_length=10, choices=WorkspaceType.choices)
+    email = models.EmailField(blank=True)
+    phone_number = models.CharField(max_length=30, blank=True)
+    country = models.CharField(max_length=2, default="KE")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class WorkspaceMembership(models.Model):
+    """Connects an authenticated user to a workspace with an explicit role."""
+    class Role(models.TextChoices):
+        OWNER = "OWNER", "Owner"
+        ADMIN = "ADMIN", "Administrator"
+        TEACHER = "TEACHER", "Teacher"
+
+    workspace = models.ForeignKey(
+        Workspace, on_delete=models.CASCADE, related_name="memberships"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="workspace_memberships",
+    )
+    role = models.CharField(max_length=10, choices=Role.choices, default=Role.TEACHER)
+    is_active = models.BooleanField(default=True)
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace", "user"], name="unique_workspace_membership"
+            )
+        ]
+        ordering = ["workspace__name", "user__username"]
+
+    def __str__(self):
+        return f"{self.user} — {self.workspace} ({self.role})"
+
+
+class SubscriptionPlan(models.Model):
+    """A published subscription package. Prices are stored in Kenyan shillings."""
+    class BillingInterval(models.TextChoices):
+        MONTHLY = "MONTHLY", "Monthly"
+        ANNUAL = "ANNUAL", "Annual"
+
+    code = models.SlugField(max_length=40, unique=True)
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+    billing_interval = models.CharField(
+        max_length=10, choices=BillingInterval.choices, default=BillingInterval.MONTHLY
+    )
+    price_kes = models.DecimalField(max_digits=10, decimal_places=2)
+    max_learners = models.PositiveIntegerField(null=True, blank=True)
+    features = models.JSONField(default=dict, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["price_kes", "name"]
+
+    def __str__(self):
+        return f"{self.name} — KES {self.price_kes} / {self.billing_interval.lower()}"
+
+
+class Subscription(models.Model):
+    """Workspace subscription lifecycle; payment provider integration comes later."""
+    class Status(models.TextChoices):
+        TRIALING = "TRIALING", "Trial"
+        ACTIVE = "ACTIVE", "Active"
+        PAST_DUE = "PAST_DUE", "Past due"
+        CANCELED = "CANCELED", "Canceled"
+        EXPIRED = "EXPIRED", "Expired"
+
+    workspace = models.ForeignKey(
+        Workspace, on_delete=models.CASCADE, related_name="subscriptions"
+    )
+    plan = models.ForeignKey(
+        SubscriptionPlan, on_delete=models.PROTECT, related_name="subscriptions"
+    )
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.TRIALING)
+    starts_at = models.DateTimeField()
+    current_period_start = models.DateTimeField()
+    current_period_end = models.DateTimeField()
+    canceled_at = models.DateTimeField(null=True, blank=True)
+    provider = models.CharField(max_length=30, blank=True)
+    provider_reference = models.CharField(max_length=120, blank=True, unique=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.workspace} — {self.plan} ({self.status})"
 
 
 class SchoolClass(models.Model):
