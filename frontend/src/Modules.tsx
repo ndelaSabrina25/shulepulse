@@ -21,7 +21,7 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
  const [channel,setChannel]=useState("SMS"),[communicationMessage,setCommunicationMessage]=useState("");
 
  async function api<T>(path:string,options:RequestInit={}):Promise<T>{
-  const res=await fetch(API+path,{...options,headers:{"Content-Type":"application/json",Authorization:"Basic "+token,...options.headers}});
+  const res=await fetch(API+path,{...options,headers:{"Content-Type":"application/json",Authorization:"Basic "+token,"X-Workspace-ID":String(workspaceId||""),...options.headers}});
   if(!res.ok){let message="Request failed ("+res.status+")";try{const data=await res.json();message=JSON.stringify(data);}catch{}throw new Error(message);}
   return res.json() as Promise<T>;
  }
@@ -42,7 +42,7 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
   }catch(e){setError(e instanceof Error?e.message:"Could not load module data.");}
   finally{setLoading(false);}
  }
- useEffect(()=>{void load();},[page,token]);
+ useEffect(()=>{void load();},[page,token,workspaceId]);
  useEffect(()=>{if(page==="Teacher Assignments"&&workspaceId){api<{id:number;membership_id:number;username:string;email:string}[]>(`/workspaces/${workspaceId}/teachers/`).then(setTeacherOptions).catch(e=>setError(e instanceof Error?e.message:"Could not load teachers."));}},[page,token,workspaceId]);
  async function submit(e:FormEvent){
   e.preventDefault();setError("");setNotice("");
@@ -68,7 +68,7 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
 
  async function downloadClassReport(){
   if(!reportClass){setError("Choose a class first.");return;}
-  try{const res=await fetch(API+"/reports/classes/"+reportClass+"/",{headers:{Authorization:"Basic "+token}});
+  try{const res=await fetch(API+"/reports/classes/"+reportClass+"/",{headers:{Authorization:"Basic "+token,"X-Workspace-ID":String(workspaceId||"")}});
    if(!res.ok)throw new Error("Could not generate class report ("+res.status+").");
    const blob=await res.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="shulepulse-class-report.csv";a.click();URL.revokeObjectURL(url);
   }catch(e){setError(e instanceof Error?e.message:"Class report download failed.");}
@@ -88,7 +88,7 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
   setError("");
   try{const res=await fetch(API+"/reports/learners/"+reportLearner+"/",{headers:{Authorization:"Basic "+token}});
    if(!res.ok)throw new Error("Could not generate learner report ("+res.status+").");
-   const blob=await res.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="shulepulse-learner-report.csv";a.click();URL.revokeObjectURL(url);
+   const blob=await res.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="shulepulse-learner-transcript.pdf";a.click();URL.revokeObjectURL(url);
   }catch(e){setError(e instanceof Error?e.message:"Report download failed.");}
  }
  const label=(key:string)=>key.replace(/_/g," ");
@@ -102,7 +102,7 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
   {page==="Communication"&&<><section className="panel form-panel"><h2>Create school announcement</h2><p className="form-hint">Announcements are stored in ShulePulse. SMS and email delivery require a connected messaging provider and are not sent by this form.</p><form className="data-form" onSubmit={submit}><label>Title<input value={title} onChange={e=>setTitle(e.target.value)} required/></label><label>Message<textarea value={body} onChange={e=>setBody(e.target.value)} required/></label><label className="checkbox-label"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)}/> Publish announcement</label><button className="primary-button">Save announcement</button></form></section><section className="panel form-panel"><h2>Queue a parent message</h2><p className="form-hint">Messages are queued for the selected channel. Actual SMS/email delivery needs a configured provider.</p><form className="data-form" onSubmit={queueCommunication}><label>Channel<select value={channel} onChange={e=>setChannel(e.target.value)}><option value="SMS">SMS</option><option value="EMAIL">Email</option><option value="IN_APP">In-app</option></select></label><label>Message<textarea value={communicationMessage} onChange={e=>setCommunicationMessage(e.target.value)} required/></label><button className="primary-button">Queue message to guardians</button></form></section><section className="panel"><h2>Announcements and message queue</h2>{renderRows()}</section></>}
   {page==="CBE Curriculum"&&<><section className="panel form-panel"><h2>Add a CBE strand</h2><form className="data-form" onSubmit={submit}><label>Learning area<select value={subject} onChange={e=>setSubject(e.target.value)} required><option value="">Select learning area</option>{subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>Strand code<input value={code} onChange={e=>setCode(e.target.value)} required/></label><label>Strand name<input value={name} onChange={e=>setName(e.target.value)} required/></label><button className="primary-button">Save strand</button></form></section><section className="panel"><h2>Curriculum strands</h2>{renderRows()}</section></>}
   {page==="Teacher Assignments"&&<><section className="panel form-panel"><h2>Assign teacher to class and learning area</h2><p className="form-hint">Use the teacher's workspace membership ID. This endpoint is restricted to administrators.</p><form className="data-form" onSubmit={submit}><label>Teacher<select value={membership} onChange={e=>setMembership(e.target.value)} required><option value="">Select teacher</option>{teacherOptions.map(t=><option key={t.membership_id} value={t.membership_id}>{t.username}</option>)}</select></label><label>Class<select value={assignmentClass} onChange={e=>setAssignmentClass(e.target.value)} required><option value="">Select class</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Learning area<select value={assignmentSubject} onChange={e=>setAssignmentSubject(e.target.value)} required><option value="">Select learning area</option>{subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><button className="primary-button">Save assignment</button></form></section><section className="panel"><h2>Current teaching assignments</h2>{renderRows()}</section></>}
-  {page==="Reports"&&<section className="panel form-panel"><h2>Download learner transcript</h2><p className="form-hint">Export the learner's recorded assessments and scores as a CSV file that opens in Excel.</p><label>Learner<select value={reportLearner} onChange={e=>setReportLearner(e.target.value)}><option value="">Select learner</option>{learners.map(l=><option key={l.id} value={l.id}>{l.first_name} {l.last_name} ({l.assessment_number})</option>)}</select></label><button className="primary-button" onClick={()=>void downloadReport()}>Download learner report</button><div className="form-divider"/><label>Class report<select value={reportClass} onChange={e=>setReportClass(e.target.value)}><option value="">Select class</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><button className="secondary-button" onClick={()=>void downloadClassReport()}>Download class report</button></section>}
+  {page==="Reports"&&<section className="panel form-panel"><h2>Download learner transcript</h2><p className="form-hint">Download the learner's individual academic transcript as a PDF.</p><label>Learner<select value={reportLearner} onChange={e=>setReportLearner(e.target.value)}><option value="">Select learner</option>{learners.map(l=><option key={l.id} value={l.id}>{l.first_name} {l.last_name} ({l.assessment_number})</option>)}</select></label><button className="primary-button" onClick={()=>void downloadReport()}>Download learner report</button><div className="form-divider"/><label>Class report<select value={reportClass} onChange={e=>setReportClass(e.target.value)}><option value="">Select class</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><button className="secondary-button" onClick={()=>void downloadClassReport()}>Download class report</button></section>}
   {page==="Parent Portal"&&<section className="panel"><h2>Parent portal</h2><p className="form-hint">This view only returns children linked to the signed-in guardian account. A school administrator must link a guardian login to the learner before portal access works.</p>{renderRows()}</section>}
  </div>;
 }
