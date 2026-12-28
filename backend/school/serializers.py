@@ -1,4 +1,6 @@
 from django.db import transaction
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
 from django.utils.text import slugify
 from uuid import uuid4
 from rest_framework import serializers
@@ -142,3 +144,69 @@ class SubjectSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         validated_data["workspace"] = get_request_workspace(self.context["request"])
         return super().create(validated_data)
+
+class SchoolRegistrationSerializer(serializers.Serializer):
+    school_name = serializers.CharField(max_length=180)
+    first_name = serializers.CharField(max_length=150)
+    last_name = serializers.CharField(max_length=150)
+    username = serializers.CharField(max_length=150)
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, min_length=8, trim_whitespace=False)
+    confirm_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    sections = serializers.ListField(
+        child=serializers.ChoiceField(choices=["PRIMARY", "JUNIOR_SECONDARY", "SENIOR_SECONDARY"]),
+        allow_empty=False,
+    )
+
+    def validate_school_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Enter your school's name.")
+        return value
+
+    def validate_username(self, value):
+        value = value.strip()
+        if get_user_model().objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError("This username is already registered.")
+        return value
+
+    def validate_email(self, value):
+        value = value.strip().lower()
+        if get_user_model().objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("An account with this email already exists.")
+        return value
+
+    def validate_sections(self, value):
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("Select each education section only once.")
+        return value
+
+    def validate(self, attrs):
+        if attrs["password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError({"confirm_password": "The passwords do not match."})
+        candidate = get_user_model()(
+            username=attrs["username"], email=attrs["email"],
+            first_name=attrs["first_name"], last_name=attrs["last_name"],
+        )
+        validate_password(attrs["password"], user=candidate)
+        return attrs
+
+    def create(self, validated_data):
+        from django.utils.text import slugify
+        from uuid import uuid4
+        data = dict(validated_data)
+        data.pop("confirm_password")
+        password = data.pop("password")
+        school_name = data.pop("school_name")
+        sections = data.pop("sections")
+        with transaction.atomic():
+            owner = get_user_model().objects.create_user(password=password, **data)
+            slug = f"{slugify(school_name)[:170] or 'school'}-{uuid4().hex[:8]}"
+            workspace = Workspace.objects.create(
+                name=school_name, slug=slug,
+                workspace_type=Workspace.WorkspaceType.SCHOOL, sections=sections,
+            )
+            WorkspaceMembership.objects.create(
+                workspace=workspace, user=owner, role=WorkspaceMembership.Role.OWNER,
+            )
+        return owner, workspace
