@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Assessment, AssessmentResult, Student
+from .models import Assessment, AssessmentResult, GradingScale, Student
 from .services.grading import grade_percentage
 
 
@@ -20,13 +20,16 @@ class AssessmentSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         school_class = attrs.get("school_class", getattr(self.instance, "school_class", None))
         subject = attrs.get("subject", getattr(self.instance, "subject", None))
+        grading_scale = attrs.get("grading_scale", getattr(self.instance, "grading_scale", None))
         year = attrs.get("academic_year", getattr(self.instance, "academic_year", None))
         if school_class and year and school_class.academic_year != year:
-            raise serializers.ValidationError({
-                "academic_year": "The academic year must match the selected class."
-            })
+            raise serializers.ValidationError({"academic_year": "The academic year must match the selected class."})
         if subject and not subject.is_active:
             raise serializers.ValidationError({"subject": "Select an active subject."})
+        if grading_scale and (
+            grading_scale.scale_type != GradingScale.ScaleType.CBE or not grading_scale.is_active
+        ):
+            raise serializers.ValidationError({"grading_scale": "ShulePulse assessments use the active CBE eight-level grading scale."})
         maximum = attrs.get("maximum_score", getattr(self.instance, "maximum_score", 100))
         if maximum <= 0:
             raise serializers.ValidationError({"maximum_score": "Maximum score must be greater than zero."})
@@ -42,10 +45,7 @@ class AssessmentResultSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = AssessmentResult
-        fields = [
-            "id", "student", "student_name", "assessment_number", "score",
-            "percentage", "grade", "grade_description",
-        ]
+        fields = ["id", "student", "student_name", "assessment_number", "score", "percentage", "grade", "grade_description"]
         read_only_fields = ["id", "student_name", "assessment_number", "percentage", "grade", "grade_description"]
 
     def get_student_name(self, obj):
