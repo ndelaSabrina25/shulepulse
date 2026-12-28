@@ -2,7 +2,7 @@ from django.db import transaction
 from django.db.models import Q
 from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from .models import Assessment, AssessmentResult, Student
@@ -33,24 +33,22 @@ class AssessmentViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(allowed)
         return queryset
 
-    def _check_teacher_assignment(self, school_class, subject):
+    def _require_admin(self):
         membership = get_request_membership(self.request)
-        if membership.role == "TEACHER" and not TeacherAssignment.objects.filter(
-            membership=membership, school_class=school_class, subject=subject
-        ).exists():
-            from rest_framework.exceptions import PermissionDenied
-            raise PermissionDenied("You can only manage assessments for your assigned classes and learning areas.")
+        if membership.role not in {"OWNER", "ADMIN"}:
+            raise PermissionDenied("Only school owners and administrators can create, change or delete assessments.")
 
     def perform_create(self, serializer):
-        self._check_teacher_assignment(serializer.validated_data["school_class"], serializer.validated_data["subject"])
+        self._require_admin()
         serializer.save()
 
     def perform_update(self, serializer):
-        self._check_teacher_assignment(
-            serializer.validated_data.get("school_class", serializer.instance.school_class),
-            serializer.validated_data.get("subject", serializer.instance.subject),
-        )
+        self._require_admin()
         serializer.save()
+
+    def perform_destroy(self, instance):
+        self._require_admin()
+        instance.delete()
 
     @action(detail=True, methods=["get", "post"], url_path="results")
     def results(self, request, pk=None):
