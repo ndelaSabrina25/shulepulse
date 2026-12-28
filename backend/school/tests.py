@@ -176,6 +176,62 @@ class AssessmentMarksAPITests(APITestCase):
         self.assertEqual(response["Content-Type"], "application/pdf")
         self.assertTrue(response.content.startswith(b"%PDF"))
 
+    def test_teacher_must_submit_marks_and_admin_can_reopen_them(self):
+        User = get_user_model()
+        teacher = User.objects.create_user(username="marks-teacher", password="test-password-123")
+        membership = WorkspaceMembership.objects.create(
+            workspace=self.workspace, user=teacher, role="TEACHER"
+        )
+        TeacherAssignment.objects.create(
+            membership=membership, school_class=self.school_class,
+            subject=self.subject, assigned_by=self.user,
+        )
+        self.client.force_authenticate(teacher)
+        save_url = self.results_url
+        response = self.client.post(save_url, {
+            "results": [{"student": self.student.id, "score": "15"}]
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+
+        submission_url = reverse("assessment-submission", args=[self.assessment_id])
+        submitted = self.client.post(submission_url, {}, format="json")
+        self.assertEqual(submitted.status_code, 200, submitted.data)
+        self.assertEqual(submitted.data["status"], "SUBMITTED")
+
+        locked = self.client.post(save_url, {
+            "results": [{"student": self.student.id, "score": "17"}]
+        }, format="json")
+        self.assertEqual(locked.status_code, 403)
+
+        self.client.force_authenticate(self.user)
+        review_url = reverse("assessment-review", args=[self.assessment_id])
+        approved = self.client.post(review_url, {"decision": "APPROVE"}, format="json")
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.assertEqual(approved.data["status"], "APPROVED")
+
+        reopened = self.client.post(review_url, {
+            "decision": "REOPEN", "note": "Correction approved"
+        }, format="json")
+        self.assertEqual(reopened.status_code, 200, reopened.data)
+        self.assertEqual(reopened.data["status"], "REOPENED")
+
+        self.client.force_authenticate(teacher)
+        editable = self.client.post(save_url, {
+            "results": [{"student": self.student.id, "score": "17"}]
+        }, format="json")
+        self.assertEqual(editable.status_code, 200, editable.data)
+
+    def test_class_report_is_a_wide_broadsheet(self):
+        self.client.post(self.results_url, {
+            "results": [{"student": self.student.id, "score": "18"}]
+        }, format="json")
+        response = self.client.get(reverse("class-report", args=[self.school_class.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response["Content-Type"])
+        content = response.content.decode("utf-8")
+        self.assertIn("Mathematics", content.splitlines()[0])
+        self.assertIn("SP001", content)
+
 
 class EducationSectionsTests(APITestCase):
     def test_class_grade_maps_to_the_correct_section(self):
