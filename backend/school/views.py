@@ -98,7 +98,7 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
                 workspace=workspace, is_active=True, role="TEACHER"
             ).select_related("user").order_by("user__username")
             return Response([
-                {"id": item.user_id, "username": item.user.username, "email": item.user.email}
+                {"id": item.user_id, "membership_id": item.id, "username": item.user.username, "email": item.user.email}
                 for item in teachers
             ])
 
