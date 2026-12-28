@@ -18,10 +18,7 @@ class GradingScaleSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = GradingScale
-        fields = [
-            "id", "name", "scale_type", "description", "minimum_score",
-            "maximum_score", "is_active", "bands",
-        ]
+        fields = ["id", "name", "scale_type", "description", "minimum_score", "maximum_score", "is_active", "bands"]
 
 
 class WorkspaceSerializer(serializers.ModelSerializer):
@@ -41,17 +38,8 @@ class WorkspaceSerializer(serializers.ModelSerializer):
         base_slug = slugify(name)[:170] or "school"
         slug = f"{base_slug}-{uuid4().hex[:8]}"
         with transaction.atomic():
-            workspace = Workspace.objects.create(
-                name=name,
-                slug=slug,
-                workspace_type=Workspace.WorkspaceType.SCHOOL,
-                sections=validated_data["sections"],
-            )
-            WorkspaceMembership.objects.create(
-                workspace=workspace,
-                user=request.user,
-                role=WorkspaceMembership.Role.OWNER,
-            )
+            workspace = Workspace.objects.create(name=name, slug=slug, workspace_type=Workspace.WorkspaceType.SCHOOL, sections=validated_data["sections"])
+            WorkspaceMembership.objects.create(workspace=workspace, user=request.user, role=WorkspaceMembership.Role.OWNER)
         return workspace
 
     def validate_name(self, value):
@@ -85,10 +73,7 @@ class StudentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Student
-        fields = [
-            "id", "assessment_number", "first_name", "last_name",
-            "school_class", "school_class_name", "is_active", "date_admitted",
-        ]
+        fields = ["id", "assessment_number", "first_name", "last_name", "school_class", "school_class_name", "is_active", "date_admitted"]
 
     def validate_assessment_number(self, value):
         value = value.strip()
@@ -96,14 +81,11 @@ class StudentSerializer(serializers.ModelSerializer):
         if self.instance:
             queryset = queryset.exclude(pk=self.instance.pk)
         if queryset.exists():
-            raise serializers.ValidationError("This admission number is already in use.")
+            raise serializers.ValidationError("This assessment number is already in use.")
         return value
 
     def validate(self, attrs):
-        school_class = attrs.get(
-            "school_class",
-            self.instance.school_class if self.instance else None,
-        )
+        school_class = attrs.get("school_class", self.instance.school_class if self.instance else None)
         if school_class is None:
             raise serializers.ValidationError({"school_class": "Select a class for this learner."})
         return attrs
