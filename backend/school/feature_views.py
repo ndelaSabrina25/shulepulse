@@ -30,9 +30,6 @@ def require_admin(membership):
         raise PermissionDenied("Only school owners and administrators can perform this action.")
 
 
-def require_teacher_or_admin(membership):
-    if membership.role not in {"OWNER", "ADMIN", "TEACHER"}:
-        raise PermissionDenied("Your account cannot perform this action.")
 
 
 class DashboardView(APIView):
@@ -207,7 +204,7 @@ class LearnerProgressView(APIView):
             "assessment":x.assessment_id,"sub_strand":x.sub_strand_id,"sub_strand_name":x.sub_strand.name,
             "level":x.level,"teacher_comment":x.teacher_comment,"recorded_at":x.recorded_at} for x in qs])
     def post(self, request):
-        m=get_request_membership(request); require_teacher_or_admin(m); w=m.workspace
+        m=get_request_membership(request); require_admin(m); w=m.workspace
         try:
             student=Student.objects.get(pk=request.data.get("student"),workspace=w)
             assessment=Assessment.objects.get(pk=request.data.get("assessment"),school_class__workspace=w)
@@ -237,7 +234,7 @@ class AttendanceView(APIView):
             "assessment_number":x.student.assessment_number,"school_class":x.school_class_id,"class_name":x.school_class.name,
             "date":x.attendance_date,"status":x.status,"note":x.note} for x in qs])
     def post(self, request):
-        m=get_request_membership(request); require_teacher_or_admin(m); w=m.workspace
+        m=get_request_membership(request); require_admin(m); w=m.workspace
         class_id=request.data.get("school_class"); day=request.data.get("date") or str(date.today())
         entries=request.data.get("records")
         if not isinstance(entries,list) or not entries: raise ValidationError({"records":"Submit a non-empty list of attendance records."})
