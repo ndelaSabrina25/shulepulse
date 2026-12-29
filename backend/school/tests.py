@@ -343,6 +343,64 @@ class AssessmentMarksAPITests(APITestCase):
         self.assertIn("Mathematics", content.splitlines()[0])
         self.assertIn("SP001", content)
 
+    def test_broadsheet_shows_recorded_and_expected_marks(self):
+        from .models import Assessment
+        import csv
+        from io import StringIO
+
+        Assessment.objects.create(
+            title="Mathematics second assessment", school_class=self.school_class,
+            subject=self.subject, grading_scale=self.scale, academic_year=2026,
+            term="TERM_1", assessment_date=date(2026, 3, 25),
+            maximum_score=Decimal("40"),
+        )
+        unmarked = Student.objects.create(
+            workspace=self.workspace, assessment_number="SP003", first_name="Grace",
+            last_name="Achieng", school_class=self.school_class,
+            date_admitted=date(2026, 1, 10),
+        )
+        self.client.post(self.results_url, {
+            "results": [{"student": self.student.id, "score": "18"}]
+        }, format="json")
+
+        response = self.client.get(reverse("class-report", args=[self.school_class.id]))
+        self.assertEqual(response.status_code, 200)
+        rows = list(csv.reader(StringIO(response.content.decode("utf-8"))))
+        self.assertIn("Mathematics (average %; recorded/expected)", rows[0])
+        by_number = {row[0]: row for row in rows[1:]}
+        self.assertEqual(by_number["SP001"][2], "90.00% (1/2)")
+        self.assertEqual(by_number["SP003"][2], "— (0/2)")
+        self.assertEqual(by_number["SP003"][3:7], ["0", "1", "", ""])
+
+    def test_broadsheet_gives_equal_positions_to_tied_averages(self):
+        import csv
+        from io import StringIO
+
+        tied = Student.objects.create(
+            workspace=self.workspace, assessment_number="SP003", first_name="Grace",
+            last_name="Achieng", school_class=self.school_class,
+            date_admitted=date(2026, 1, 10),
+        )
+        lower = Student.objects.create(
+            workspace=self.workspace, assessment_number="SP004", first_name="David",
+            last_name="Otieno", school_class=self.school_class,
+            date_admitted=date(2026, 1, 10),
+        )
+        self.client.post(self.results_url, {
+            "results": [
+                {"student": self.student.id, "score": "18"},
+                {"student": tied.id, "score": "18"},
+                {"student": lower.id, "score": "10"},
+            ]
+        }, format="json")
+
+        response = self.client.get(reverse("class-report", args=[self.school_class.id]))
+        rows = list(csv.reader(StringIO(response.content.decode("utf-8"))))
+        by_number = {row[0]: row for row in rows[1:]}
+        self.assertEqual(by_number["SP001"][-1], "1")
+        self.assertEqual(by_number["SP003"][-1], "1")
+        self.assertEqual(by_number["SP004"][-1], "3")
+
     def test_teacher_broadsheet_only_includes_assigned_learning_areas(self):
         science = Subject.objects.create(
             workspace=self.workspace, code="SCI", name="Integrated Science"
