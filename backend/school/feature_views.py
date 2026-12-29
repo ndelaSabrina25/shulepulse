@@ -586,7 +586,7 @@ class CommunicationQueueView(APIView):
 
 
 class ClassReportView(APIView):
-    """Download a class broadsheet: one learner per row, one learning area per column."""
+    """Download a class broadsheet with mark coverage and tie-aware rankings."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request, class_id):
@@ -619,13 +619,17 @@ class ClassReportView(APIView):
                 raise ValidationError({"term": "Choose Term 1, Term 2 or Term 3."})
             assessments = assessments.filter(term=term)
 
-        subject_names = list(assessments.order_by("subject__name")
-                             .values_list("subject__name", flat=True).distinct())
+        assessment_list = list(assessments)
+        subject_names = sorted({assessment.subject.name for assessment in assessment_list})
+        assessment_counts = {name: 0 for name in subject_names}
+        for assessment in assessment_list:
+            assessment_counts[assessment.subject.name] += 1
+
         learners = list(Student.objects.filter(
             workspace=workspace, school_class=school_class, is_active=True
         ).order_by("last_name", "first_name", "assessment_number"))
         marks = AssessmentResult.objects.filter(
-            student__in=learners, assessment__in=assessments
+            student__in=learners, assessment__in=assessment_list
         ).select_related("assessment__subject", "assessment")
         grouped = {}
         for mark in marks:
@@ -635,27 +639,49 @@ class ClassReportView(APIView):
                 if mark.assessment.maximum_score else Decimal("0")
             )
 
+        # Overall is the mean of learning-area averages with recorded marks.
+        # A mark in every learning area is not required.
+        overall_by_learner = {}
+        for learner in learners:
+            area_averages = []
+            for subject in subject_names:
+                values = grouped.get((learner.id, subject), [])
+                if values:
+                    area_averages.append(sum(values) / len(values))
+            overall_by_learner[learner.id] = (
+                sum(area_averages) / len(area_averages) if area_averages else None
+            )
+
+        ranked_values = [value for value in overall_by_learner.values() if value is not None]
+        positions = {
+            learner.id: (
+                1 + sum(1 for other_value in ranked_values
+                        if other_value > overall_by_learner[learner.id])
+                if overall_by_learner[learner.id] is not None else None
+            )
+            for learner in learners
+        }
+
         report_rows = []
         for learner in learners:
-            subject_averages = []
             row = [learner.assessment_number,
                    f"{learner.first_name} {learner.last_name}"]
+            areas_with_marks = 0
             for subject in subject_names:
                 values = grouped.get((learner.id, subject), [])
                 average = sum(values) / len(values) if values else None
-                row.append(f"{average:.2f}" if average is not None else "")
+                expected = assessment_counts[subject]
                 if average is not None:
-                    subject_averages.append(average)
-            overall = (sum(subject_averages) / len(subject_averages)
-                       if subject_averages else None)
+                    areas_with_marks += 1
+                    row.append(f"{average:.2f}% ({len(values)}/{expected})")
+                else:
+                    row.append(f"— (0/{expected})")
+            overall = overall_by_learner[learner.id]
             row.extend([
+                str(areas_with_marks),
+                str(len(subject_names) - areas_with_marks),
                 f"{overall:.2f}" if overall is not None else "",
-                str(1 + sum(
-                    1 for other in learners
-                    if other.id != learner.id and self._overall(grouped, other.id, subject_names) is not None
-                    and overall is not None
-                    and self._overall(grouped, other.id, subject_names) > overall
-                )) if overall is not None else "",
+                str(positions[learner.id]) if positions[learner.id] is not None else "",
             ])
             report_rows.append((overall, row))
 
@@ -667,17 +693,16 @@ class ClassReportView(APIView):
             f'attachment; filename="shulepulse-{school_class.name.replace(" ", "-")}-broadsheet.csv"'
         )
         writer = csv.writer(response)
-        writer.writerow(["Assessment number", "Learner"] + subject_names +
-                        ["Overall average (%)", "Position"])
+        writer.writerow(
+            ["Assessment number", "Learner"]
+            + [f"{name} (average %; recorded/expected)" for name in subject_names]
+            + [
+                "Learning areas with marks",
+                "Learning areas without marks",
+                "Overall average across recorded learning areas (%)",
+                "Position",
+            ]
+        )
         for _, row in report_rows:
             writer.writerow(row)
         return response
-
-    @staticmethod
-    def _overall(grouped, learner_id, subject_names):
-        values = []
-        for subject in subject_names:
-            subject_marks = grouped.get((learner_id, subject), [])
-            if subject_marks:
-                values.append(sum(subject_marks) / len(subject_marks))
-        return sum(values) / len(values) if values else None
