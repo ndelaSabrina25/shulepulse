@@ -23,22 +23,21 @@ from .tenancy import get_request_membership, get_request_workspace
 VALID_TERMS = {"TERM_1", "TERM_2", "TERM_3"}
 
 def _automatic_subject_comment(grade, subject_name):
-    """Generate a supportive subject comment from the CBE achievement level."""
+    """Return a short, supportive comment for the learner's CBE level."""
     if not grade:
         return ""
     swahili = "kiswahili" in subject_name.lower() or "swahili" in subject_name.lower()
     comments = {
-        "EE1": "Hongera sana! Unaonyesha umahiri wa hali ya juu. Endelea hivyo hivyo." if swahili else "Excellent achievement! You demonstrate outstanding mastery. Keep it up.",
-        "EE2": "Hongera! Unaonyesha umahiri mzuri sana. Endelea kujitahidi." if swahili else "Very good achievement! You demonstrate strong understanding. Keep working hard.",
-        "ME1": "Vizuri! Unaelewa dhana nyingi. Jitahidi kufikia kiwango cha juu zaidi." if swahili else "Good progress! You understand most concepts. Keep working towards a higher level.",
-        "ME2": "Vizuri, lakini unahitaji kufanya mazoezi zaidi ili kuimarisha uelewa." if swahili else "You are making progress. More practice will strengthen your understanding.",
-        "AE1": "Unaendelea vizuri. Jitahidi zaidi ili kuimarisha umahiri wako." if swahili else "You are developing your skills. More effort and practice will improve your achievement.",
-        "AE2": "Unahitaji kuongeza juhudi na kufanya mazoezi mara kwa mara." if swahili else "You need to put in more effort and practise regularly to improve.",
-        "BE1": "Unahitaji msaada na mazoezi zaidi. Usikate tamaa." if swahili else "You need additional support and regular practice. Do not give up.",
-        "BE2": "Unahitaji kujitahidi zaidi na kupata mwongozo wa karibu." if swahili else "You need focused support, guidance and consistent practice to make progress.",
+        "EE1": "Hongera sana." if swahili else "Excellent achievement.",
+        "EE2": "Hongera." if swahili else "Very good.",
+        "ME1": "Vizuri." if swahili else "Good work.",
+        "ME2": "Endelea kujitahidi." if swahili else "Keep improving.",
+        "AE1": "Endelea kufanya mazoezi." if swahili else "Keep practising.",
+        "AE2": "Ongeza juhudi." if swahili else "Put in more effort.",
+        "BE1": "Jitahidi zaidi. Unaweza." if swahili else "Work harder. You can do it.",
+        "BE2": "Ongeza juhudi. Unaweza." if swahili else "Put in more effort. You can do it.",
     }
     return comments.get(grade, "")
-
 
 
 def _learner_and_period(request, student_id):
