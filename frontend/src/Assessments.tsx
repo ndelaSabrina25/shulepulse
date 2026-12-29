@@ -8,6 +8,8 @@ type Band = { id:number; label:string; minimum_score:string; maximum_score:strin
 type Scale = { id:number; name:string; scale_type:string; bands:Band[] };
 type Assessment = { id:number; title:string; school_class:number; class_name:string; subject:number; subject_name:string; grading_scale:number; grading_scale_name:string; academic_year:number; term:string; assessment_date:string; maximum_score:string; result_count:number; submission_status:"DRAFT"|"SUBMITTED"|"APPROVED"|"REOPENED"; submitted_at:string|null };
 type Result = { id:number; student:number; student_name:string; assessment_number:string; score:string; percentage:string; grade:string|null; grade_description:string|null };
+type CalendarTerm = { id:number; name:string; label:string; starts_on:string|null; ends_on:string|null; is_current:boolean };
+type CalendarYear = { id:number; year:number; is_active:boolean; terms:CalendarTerm[] };
 type Submission = { status:"DRAFT"|"SUBMITTED"|"APPROVED"|"REOPENED"; submitted_at:string|null; reviewed_at:string|null; administrator_note:string; marks_count:number };
 
 type Props = { token:string; workspaceId:number; isAdmin:boolean; classes:SchoolClass[]; learners:Learner[]; subjects:Subject[] };
@@ -15,6 +17,7 @@ type Props = { token:string; workspaceId:number; isAdmin:boolean; classes:School
 export default function Assessments({token,workspaceId,isAdmin,classes,learners,subjects}:Props) {
  const [assessments,setAssessments]=useState<Assessment[]>([]);
  const [scales,setScales]=useState<Scale[]>([]);
+ const [calendar,setCalendar]=useState<CalendarYear[]>([]);
  const [selected,setSelected]=useState("");
  const [results,setResults]=useState<Result[]>([]);
  const [submission,setSubmission]=useState<Submission|null>(null);
@@ -30,7 +33,7 @@ export default function Assessments({token,workspaceId,isAdmin,classes,learners,
  }
  async function loadAssessments(){
   setLoading(true);setError("");
-  try{const [a,s]=await Promise.all([api<Assessment[]>("/assessments/"),api<Scale[]>("/grading-scales/")]);setAssessments(a);setScales(s);if(!form.grading_scale&&s.length)setForm(f=>({...f,grading_scale:String(s[0].id)}));}
+  try{const [a,s,years]=await Promise.all([api<Assessment[]>("/assessments/"),api<Scale[]>("/grading-scales/"),api<CalendarYear[]>("/academic-calendar/")]);setAssessments(a);setScales(s);setCalendar(years);if(!form.grading_scale&&s.length)setForm(f=>({...f,grading_scale:String(s[0].id)}));}
   catch(e){setError(e instanceof Error?e.message:"Could not load assessments.");}
   finally{setLoading(false);}
  }
@@ -41,6 +44,8 @@ export default function Assessments({token,workspaceId,isAdmin,classes,learners,
  const createClass=classes.find(c=>String(c.id)===form.school_class);
  const activeSubjects=subjects.filter(s=>s.is_active);
  const activeClasses=classes;
+ const classCalendar=calendar.find(y=>y.year===createClass?.academic_year);
+ const termOptions=classCalendar?.terms??[{id:1,name:"TERM_1",label:"Term 1",starts_on:null,ends_on:null,is_current:false},{id:2,name:"TERM_2",label:"Term 2",starts_on:null,ends_on:null,is_current:false},{id:3,name:"TERM_3",label:"Term 3",starts_on:null,ends_on:null,is_current:false}];
  const selectedScaleForMarks=scales.find(s=>s.id===activeAssessment?.grading_scale);
 
  async function chooseAssessment(id:string){
@@ -92,10 +97,10 @@ export default function Assessments({token,workspaceId,isAdmin,classes,learners,
   {isAdmin&&<section className="panel form-panel"><div className="assessment-section-heading"><div><h2>Create an assessment</h2><p>Set the class, subject, term and grading scale before entering marks.</p></div></div>
    <form className="data-form" onSubmit={createAssessment}>
     <label>Assessment title<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="e.g. End of Term Examination" required/></label>
-    <label>Class / stream<select value={form.school_class} onChange={e=>setForm({...form,school_class:e.target.value})} required><option value="">Select class</option>{activeClasses.map(c=><option key={c.id} value={c.id}>{c.name} {c.stream?c.stream+" ":""}({c.academic_year})</option>)}</select></label>
+    <label>Class / stream<select value={form.school_class} onChange={e=>{const nextClass=activeClasses.find(c=>String(c.id)===e.target.value);const year=calendar.find(y=>y.year===nextClass?.academic_year);setForm({...form,school_class:e.target.value,term:year?.terms.find(t=>t.is_current)?.name??"TERM_1"});}} required><option value="">Select class</option>{activeClasses.map(c=><option key={c.id} value={c.id}>{c.name} {c.stream?c.stream+" ":""}({c.academic_year})</option>)}</select></label>
     <label>Subject<select value={form.subject} onChange={e=>setForm({...form,subject:e.target.value})} required><option value="">Select subject</option>{activeSubjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
     <label>Grading scale<select value={form.grading_scale} onChange={e=>setForm({...form,grading_scale:e.target.value})} required><option value="">Select grading scale</option>{scales.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-    <label>Term<select value={form.term} onChange={e=>setForm({...form,term:e.target.value})}><option value="TERM_1">Term 1</option><option value="TERM_2">Term 2</option><option value="TERM_3">Term 3</option></select></label>
+    <label>Term<select value={form.term} onChange={e=>setForm({...form,term:e.target.value})}>{termOptions.map(term=><option key={term.id} value={term.name}>{term.label}{term.is_current?" · Current":""}</option>)}</select></label>
     <label>Assessment date<input type="date" value={form.assessment_date} onChange={e=>setForm({...form,assessment_date:e.target.value})} required/></label>
     <label>Maximum score<input type="number" min="0.01" step="0.01" value={form.maximum_score} onChange={e=>setForm({...form,maximum_score:e.target.value})} required/></label>
     <div className="form-actions"><button className="primary-button" disabled={saving||!classes.length||!activeSubjects.length||!scales.length}>{saving?"Please wait…":"Create assessment"}</button></div>
