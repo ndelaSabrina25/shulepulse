@@ -5,6 +5,7 @@ from .views import (
     WorkspaceViewSet, SchoolRegistrationView, PasswordResetRequestView, PasswordResetConfirmView,
 )
 from .assessment_views import AssessmentViewSet
+from .academic_calendar import AcademicCalendarView, AcademicYearActivateView, AcademicTermView
 from .feature_views import (
     DashboardView, AnalyticsView, StrandsView, SubStrandsView, LearnerProgressView,
     AttendanceView, GuardianView, TeacherAssignmentsView, FinanceView,
@@ -24,6 +25,9 @@ urlpatterns = [
     path("password-reset/", PasswordResetRequestView.as_view(), name="password-reset"),
     path("password-reset/confirm/", PasswordResetConfirmView.as_view(), name="password-reset-confirm"),
     path("grading-scales/", GradingScaleListView.as_view(), name="grading-scale-list"),
+    path("academic-calendar/", AcademicCalendarView.as_view(), name="academic-calendar"),
+    path("academic-years/<int:year_id>/activate/", AcademicYearActivateView.as_view(), name="academic-year-activate"),
+    path("academic-terms/<int:term_id>/", AcademicTermView.as_view(), name="academic-term"),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("analytics/", AnalyticsView.as_view(), name="analytics"),
     path("strands/", StrandsView.as_view(), name="strands"),
