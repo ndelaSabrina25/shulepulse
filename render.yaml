@@ -35,7 +35,9 @@ services:
       - key: SHULEPULSE_OWNER_EMAIL
         value: ndelaswabrina2@gmail.com
       - key: DJANGO_EMAIL_BACKEND
-        value: anymail.backends.resend.EmailBackend
+        value: school.email_backends.BrevoEmailBackend
+      - key: BREVO_SENDER_NAME
+        value: ShulePulse
       - key: DEFAULT_FROM_EMAIL
         value: ShulePulse <onboarding@resend.dev>
       - key: PASSWORD_RESET_TIMEOUT
