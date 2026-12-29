@@ -348,7 +348,7 @@ class AssessmentMarksAPITests(APITestCase):
             "results": [{"student": self.student.id, "score": "18"}]
         }, format="json")
         response = self.client.get(
-            reverse("class-report", args=[self.school_class.id]) + "?format=pdf"
+            reverse("class-report", args=[self.school_class.id]) + "?output=pdf"
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "application/pdf")
