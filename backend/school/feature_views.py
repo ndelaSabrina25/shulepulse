@@ -333,6 +333,14 @@ class LearnerReportView(APIView):
             raise PermissionDenied("You can only download reports for learners in your assigned classes.")
 
         result_queryset = AssessmentResult.objects.filter(student=student)
+        year = request.query_params.get("academic_year")
+        term = request.query_params.get("term")
+        if year:
+            result_queryset = result_queryset.filter(assessment__academic_year=year)
+        if term:
+            if term not in {"TERM_1", "TERM_2", "TERM_3"}:
+                raise ValidationError({"term": "Choose Term 1, Term 2 or Term 3."})
+            result_queryset = result_queryset.filter(assessment__term=term)
         if membership.role == "TEACHER":
             assigned_subject_ids = TeacherAssignment.objects.filter(
                 membership=membership, school_class=student.school_class
