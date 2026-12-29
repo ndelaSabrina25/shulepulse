@@ -21,6 +21,7 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
  const [guardianInvite,setGuardianInvite]=useState(""),[guardianUsername,setGuardianUsername]=useState(""),[guardianPassword,setGuardianPassword]=useState("");
  const [channel,setChannel]=useState("SMS"),[communicationMessage,setCommunicationMessage]=useState("");
  const [calendar,setCalendar]=useState<CalendarYear[]>([]),[analyticsYear,setAnalyticsYear]=useState(""),[analyticsTerm,setAnalyticsTerm]=useState("");
+ const [analyticsData,setAnalyticsData]=useState<Row>({});
 
  async function api<T>(path:string,options:RequestInit={}):Promise<T>{
   const res=await fetch(API+path,{...options,headers:{"Content-Type":"application/json",Authorization:"Basic "+token,"X-Workspace-ID":String(workspaceId||""),...options.headers}});
@@ -36,6 +37,7 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
   if(chosenYear)params.set("academic_year",chosenYear);
   if(selectedTerm)params.set("term",selectedTerm);
   const data=await api<Row>("/analytics/"+(params.toString()?"?"+params.toString():""));
+  setAnalyticsData(data);
   setRows(Object.entries(data).map(([metric,value])=>({metric,value})));
  }
  async function load(){
@@ -84,7 +86,7 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
 
  async function downloadClassReport(){
   if(!reportClass){setError("Choose a class first.");return;}
-  try{const res=await fetch(API+"/reports/classes/"+reportClass+"/",{headers:{Authorization:"Basic "+token,"X-Workspace-ID":String(workspaceId||"")}});
+  try{const params=new URLSearchParams();if(reportYear)params.set("academic_year",reportYear);if(reportTerm)params.set("term",reportTerm);const query=params.toString();const res=await fetch(API+"/reports/classes/"+reportClass+"/"+(query?"?"+query:""),{headers:{Authorization:"Basic "+token,"X-Workspace-ID":String(workspaceId||"")}});
    if(!res.ok)throw new Error("Could not generate class report ("+res.status+").");
    const blob=await res.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="shulepulse-class-report.csv";a.click();URL.revokeObjectURL(url);
   }catch(e){setError(e instanceof Error?e.message:"Class report download failed.");}
@@ -102,7 +104,7 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
  async function downloadReport(){
   if(!reportLearner){setError("Choose a learner first.");return;}
   setError("");
-  try{const res=await fetch(API+"/reports/learners/"+reportLearner+"/",{headers:{Authorization:"Basic "+token,"X-Workspace-ID":String(workspaceId||"")}});
+  try{const params=new URLSearchParams();if(reportYear)params.set("academic_year",reportYear);if(reportTerm)params.set("term",reportTerm);const query=params.toString();const res=await fetch(API+"/reports/learners/"+reportLearner+"/"+(query?"?"+query:""),{headers:{Authorization:"Basic "+token,"X-Workspace-ID":String(workspaceId||"")}});
    if(!res.ok)throw new Error("Could not generate learner report ("+res.status+").");
    const blob=await res.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="shulepulse-learner-transcript.pdf";a.click();URL.revokeObjectURL(url);
   }catch(e){setError(e instanceof Error?e.message:"Report download failed.");}
