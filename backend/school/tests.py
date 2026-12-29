@@ -322,8 +322,9 @@ class AssessmentMarksAPITests(APITestCase):
             reverse("learner-report", args=[self.student.id]) + "?academic_year=2026&term=TERM_1"
         )
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Mathematics second assessment", response.content)
-        self.assertIn(b"no recorded mark", response.content.lower())
+        self.assertTrue(response.content.startswith(b"%PDF"))
+        self.assertIn("shulepulse-transcript-SP001.pdf", response["Content-Disposition"])
+        self.assertGreater(len(response.content), 500)
 
     def test_class_report_rejects_invalid_term_filter(self):
         response = self.client.get(
