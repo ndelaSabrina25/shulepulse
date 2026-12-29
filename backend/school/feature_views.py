@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from io import BytesIO
 from django.db import transaction
-from django.db.models import Count, Avg, Sum, Q
+from django.db.models import Count, Avg, Sum, Q, F, ExpressionWrapper, FloatField
 from django.http import HttpResponse
 from django.utils import timezone
 from reportlab.lib import colors
@@ -83,8 +83,18 @@ class AnalyticsView(APIView):
                 allowed |= Q(school_class=assignment.school_class, subject=assignment.subject)
             assessments = assessments.filter(allowed)
         results = AssessmentResult.objects.filter(assessment__in=assessments).select_related("assessment__subject", "assessment__school_class", "assessment__grading_scale", "student")
-        by_subject = results.values("assessment__subject__name").annotate(entries=Count("id"), average=Avg("score")).order_by("assessment__subject__name")
-        by_class = results.values("assessment__school_class__name").annotate(entries=Count("id"), average=Avg("score")).order_by("assessment__school_class__name")
+        percentage_expression = ExpressionWrapper(
+            F("score") * 100.0 / F("assessment__maximum_score"),
+            output_field=FloatField(),
+        )
+        by_subject = results.values("assessment__subject__name").annotate(
+            entries=Count("id"), average=Avg("score"),
+            average_percentage=Avg(percentage_expression),
+        ).order_by("assessment__subject__name")
+        by_class = results.values("assessment__school_class__name").annotate(
+            entries=Count("id"), average=Avg("score"),
+            average_percentage=Avg(percentage_expression),
+        ).order_by("assessment__school_class__name")
         ranked_assessments = []
         for assessment in assessments.select_related("school_class", "subject").order_by("-assessment_date")[:12]:
             marks = list(AssessmentResult.objects.filter(assessment=assessment).select_related("student").order_by("-score", "student__last_name"))
@@ -147,9 +157,10 @@ class AnalyticsView(APIView):
             "academic_year": year or "all",
             "overall": {"learners": visible_learners.count(),
                 "assessments": assessments.count(), "marks": results.count(),
-                "average_raw_score": round(float(results.aggregate(v=Avg("score"))["v"] or 0), 2)},
-            "by_learning_area": [{"learning_area": x["assessment__subject__name"], "entries": x["entries"], "average_raw_score": round(float(x["average"] or 0),2)} for x in by_subject],
-            "by_class": [{"class_name": x["assessment__school_class__name"], "entries": x["entries"], "average_raw_score": round(float(x["average"] or 0),2)} for x in by_class],
+                "average_raw_score": round(float(results.aggregate(v=Avg("score"))["v"] or 0), 2),
+                "average_percentage": round(float(results.aggregate(v=Avg(percentage_expression))["v"] or 0), 2)},
+            "by_learning_area": [{"learning_area": x["assessment__subject__name"], "entries": x["entries"], "average_raw_score": round(float(x["average"] or 0),2), "average_percentage": round(float(x["average_percentage"] or 0),2)} for x in by_subject],
+            "by_class": [{"class_name": x["assessment__school_class__name"], "entries": x["entries"], "average_raw_score": round(float(x["average"] or 0),2), "average_percentage": round(float(x["average_percentage"] or 0),2)} for x in by_class],
             "cbe_progress_levels": progress_summary,
             "cbe_assessment_distribution": cbe_distribution,
             "missing_marks": missing_marks,
