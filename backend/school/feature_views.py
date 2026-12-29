@@ -101,10 +101,16 @@ class AnalyticsView(APIView):
                     "percentage": round(float(pct), 2)})
             ranked_assessments.append({"assessment_id": assessment.id, "assessment": assessment.title,
                 "class": assessment.school_class.name, "learning_area": assessment.subject.name, "rankings": entries})
-        progress = LearnerProgress.objects.filter(workspace=workspace)
-        if year: progress = progress.filter(assessment__academic_year=year)
-        if term: progress = progress.filter(assessment__term=term)
+        # Use the already scoped assessment queryset so teacher analytics never
+        # include progress from classes or learning areas they are not assigned.
+        progress = LearnerProgress.objects.filter(workspace=workspace, assessment__in=assessments)
         progress_summary = list(progress.values("level").annotate(learners=Count("student", distinct=True)).order_by("level"))
+        visible_learners = Student.objects.filter(workspace=workspace, is_active=True)
+        if membership.role == "TEACHER":
+            visible_class_ids = TeacherAssignment.objects.filter(
+                membership=membership
+            ).values_list("school_class_id", flat=True)
+            visible_learners = visible_learners.filter(school_class_id__in=visible_class_ids)
 
         # CBE distribution is calculated from each recorded assessment percentage,
         # using that assessment's configured eight-level CBE scale.
@@ -139,7 +145,7 @@ class AnalyticsView(APIView):
             })
         return Response({
             "academic_year": year or "all",
-            "overall": {"learners": Student.objects.filter(workspace=workspace, is_active=True).count(),
+            "overall": {"learners": visible_learners.count(),
                 "assessments": assessments.count(), "marks": results.count(),
                 "average_raw_score": round(float(results.aggregate(v=Avg("score"))["v"] or 0), 2)},
             "by_learning_area": [{"learning_area": x["assessment__subject__name"], "entries": x["entries"], "average_raw_score": round(float(x["average"] or 0),2)} for x in by_subject],
