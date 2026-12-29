@@ -8,10 +8,6 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AlterModelOptions(
-            name="messagedelivery",
-            options={"ordering": ["-created_at"]},
-        ),
         migrations.AlterField(
             model_name="gradeband",
             name="label",
