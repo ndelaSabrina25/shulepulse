@@ -721,7 +721,7 @@ class ClassReportView(APIView):
                     "and recorded/expected assessment marks. Overall average is calculated across "
                     "learning areas with recorded marks; a mark in every learning area is not required. "
                     "A dash indicates no mark recorded.",
-                    styles["小" if "小" in styles else "Normal"],
+                    styles["Normal"],
                 ),
                 Spacer(1, 4 * mm),
             ]
