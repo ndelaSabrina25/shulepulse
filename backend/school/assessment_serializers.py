@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from .models import Assessment, AssessmentResult, GradingScale, Student
+from .extended_models import AcademicYear
 from .services.grading import grade_percentage
 from .tenancy import get_request_workspace
 
@@ -40,6 +41,18 @@ class AssessmentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"subject": "Select a subject in your active school workspace."})
         if school_class and year and school_class.academic_year != year:
             raise serializers.ValidationError({"academic_year": "The academic year must match the selected class."})
+        assessment_date = attrs.get("assessment_date", getattr(self.instance, "assessment_date", None))
+        if year is not None:
+            calendar_year = AcademicYear.objects.filter(workspace=workspace, year=year).first()
+            if calendar_year:
+                term_name = attrs.get("term", getattr(self.instance, "term", None))
+                term_record = calendar_year.terms.filter(name=term_name).first()
+                if term_record is None:
+                    raise serializers.ValidationError({"term": "Select one of the three terms configured for this academic year."})
+                if assessment_date and term_record.starts_on and assessment_date < term_record.starts_on:
+                    raise serializers.ValidationError({"assessment_date": "The assessment date is before the selected term starts."})
+                if assessment_date and term_record.ends_on and assessment_date > term_record.ends_on:
+                    raise serializers.ValidationError({"assessment_date": "The assessment date is after the selected term ends."})
         if subject and not subject.is_active:
             raise serializers.ValidationError({"subject": "Select an active subject."})
         if grading_scale and (
