@@ -688,12 +688,7 @@ class ClassReportView(APIView):
         report_rows.sort(key=lambda item: (
             item[0] is None, -(item[0] or Decimal("0")), item[1][1].lower()
         ))
-        response = HttpResponse(content_type="text/csv; charset=utf-8")
-        response["Content-Disposition"] = (
-            f'attachment; filename="shulepulse-{school_class.name.replace(" ", "-")}-broadsheet.csv"'
-        )
-        writer = csv.writer(response)
-        writer.writerow(
+        headers = (
             ["Assessment number", "Learner"]
             + [f"{name} (average %; recorded/expected)" for name in subject_names]
             + [
@@ -703,6 +698,59 @@ class ClassReportView(APIView):
                 "Position",
             ]
         )
+        filename = f"shulepulse-{school_class.name.replace(' ', '-')}-broadsheet"
+        if request.query_params.get("format", "").lower() == "pdf":
+            buffer = BytesIO()
+            document = SimpleDocTemplate(
+                buffer, pagesize=(A4[1] * 1.414, A4[0] * 1.414),
+                rightMargin=8 * mm, leftMargin=8 * mm,
+                topMargin=8 * mm, bottomMargin=8 * mm,
+                title=f"{school_class.name} class broadsheet",
+            )
+            styles = getSampleStyleSheet()
+            story = [
+                Paragraph("ShulePulse — Class Broadsheet", styles["Title"]),
+                Paragraph(
+                    f"{school_class.name} | Academic year: {year or 'All years'} | "
+                    f"Term: {term.replace('_', ' ').title() if term else 'All terms'}",
+                    styles["Normal"],
+                ),
+                Spacer(1, 5 * mm),
+                Paragraph(
+                    "Learning-area averages are percentages. Each cell shows average percentage "
+                    "and recorded/expected assessment marks. Overall average is calculated across "
+                    "learning areas with recorded marks; a mark in every learning area is not required. "
+                    "A dash indicates no mark recorded.",
+                    styles["小" if "小" in styles else "Normal"],
+                ),
+                Spacer(1, 4 * mm),
+            ]
+            table_data = [headers] + [row for _, row in report_rows]
+            table = Table(table_data, repeatRows=1, hAlign="LEFT")
+            table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#17365D")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 7),
+                ("LEADING", (0, 0), (-1, -1), 9),
+                ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#B7C9D6")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#EEF3F8")]),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            story.append(table)
+            document.build(story)
+            response = HttpResponse(buffer.getvalue(), content_type="application/pdf")
+            response["Content-Disposition"] = f'attachment; filename="{filename}.pdf"'
+            return response
+
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="{filename}.csv"'
+        writer = csv.writer(response)
+        writer.writerow(headers)
         for _, row in report_rows:
             writer.writerow(row)
         return response
