@@ -164,7 +164,7 @@ class AssessmentMarksAPITests(APITestCase):
         self.client.force_authenticate(teacher)
 
         learners = self.client.get(reverse("learner-list"))
-        classes = self.client.get(reverse("class-list"))
+        classes = self.client.get(reverse("school-class-list"))
         subjects = self.client.get(reverse("subject-list"))
         self.assertEqual(learners.status_code, 200, learners.data)
         self.assertEqual(classes.status_code, 200, classes.data)
