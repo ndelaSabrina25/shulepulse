@@ -169,7 +169,9 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
             ).select_related("user").order_by("user__username")
             return Response([
                 {"id": item.user_id, "membership_id": item.id, "username": item.user.username,
-                 "email": item.user.email, "first_name": item.user.first_name, "last_name": item.user.last_name}
+                 "email": item.user.email, "first_name": item.user.first_name, "last_name": item.user.last_name,
+                 "designation": item.get_designation_display() if item.designation else "",
+                 "teaching_areas": list(item.teaching_areas.order_by("name").values_list("name", flat=True))}
                 for item in teachers
             ])
 
@@ -177,6 +179,17 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
         email = str(request.data.get("email", "")).strip()
         first_name = str(request.data.get("first_name", "")).strip()
         last_name = str(request.data.get("last_name", "")).strip()
+        designation = str(request.data.get("designation", "")).strip()
+        teaching_area_ids = request.data.get("teaching_areas", [])
+        valid_designations = {choice for choice, _ in WorkspaceMembership.Designation.choices}
+        if designation and designation not in valid_designations:
+            raise ValidationError({"designation": "Choose a valid teacher designation."})
+        if not isinstance(teaching_area_ids, list) or any(not str(value).isdigit() for value in teaching_area_ids):
+            raise ValidationError({"teaching_areas": "Select valid learning areas."})
+        teaching_area_ids = list(dict.fromkeys(int(value) for value in teaching_area_ids))
+        selected_subjects = Subject.objects.filter(workspace=workspace, is_active=True, id__in=teaching_area_ids)
+        if selected_subjects.count() != len(teaching_area_ids):
+            raise ValidationError({"teaching_areas": "Select learning areas belonging to this school."})
         if not username:
             raise ValidationError({"username": "Enter a username for the teacher."})
         if not first_name or not last_name:
@@ -190,10 +203,12 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
             teacher = User.objects.create_user(
                 username=username, email=email, first_name=first_name, last_name=last_name, password=temporary_password
             )
-            WorkspaceMembership.objects.create(
+            teacher_membership = WorkspaceMembership.objects.create(
                 workspace=workspace, user=teacher,
                 role=WorkspaceMembership.Role.TEACHER,
+                designation=designation,
             )
+            teacher_membership.teaching_areas.set(selected_subjects)
         return Response({
             "id": teacher.id,
             "username": teacher.username,
