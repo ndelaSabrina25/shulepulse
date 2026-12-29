@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework.test import APITestCase
 from .models import EducationSection, GradeBand, GradingScale, SchoolClass, Student, Subject, Workspace, WorkspaceMembership
-from .extended_models import TeacherAssignment
+from .extended_models import TeacherAssignment, AcademicYear
 
 
 class AssessmentMarksAPITests(APITestCase):
