@@ -343,6 +343,19 @@ class AssessmentMarksAPITests(APITestCase):
         self.assertIn("Mathematics", content.splitlines()[0])
         self.assertIn("SP001", content)
 
+    def test_class_report_can_be_downloaded_as_printable_pdf(self):
+        self.client.post(self.results_url, {
+            "results": [{"student": self.student.id, "score": "18"}]
+        }, format="json")
+        response = self.client.get(
+            reverse("class-report", args=[self.school_class.id]) + "?format=pdf"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertIn(".pdf", response["Content-Disposition"])
+        self.assertTrue(response.content.startswith(b"%PDF"))
+        self.assertGreater(len(response.content), 500)
+
     def test_broadsheet_shows_recorded_and_expected_marks(self):
         from .models import Assessment
         import csv
