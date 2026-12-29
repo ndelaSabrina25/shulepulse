@@ -303,3 +303,4 @@ class AssessmentResult(models.Model):
 
 # Register additional CBE and school-management models with Django.
 from . import extended_models as _extended_models  # noqa: E402,F401
+from . import transcript_models as _transcript_models  # noqa: E402,F401
