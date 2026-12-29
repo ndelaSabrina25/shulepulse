@@ -184,3 +184,67 @@ class MarkSubmission(models.Model):
 
     class Meta:
         ordering = ["-updated_at"]
+
+
+class AcademicYear(models.Model):
+    """A school's academic year, with one active year per workspace."""
+    workspace = models.ForeignKey("school.Workspace", on_delete=models.CASCADE, related_name="academic_years")
+    year = models.PositiveSmallIntegerField()
+    starts_on = models.DateField(null=True, blank=True)
+    ends_on = models.DateField(null=True, blank=True)
+    is_active = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-year"]
+        constraints = [
+            models.UniqueConstraint(fields=["workspace", "year"], name="unique_academic_year_workspace"),
+            models.UniqueConstraint(fields=["workspace"], condition=Q(is_active=True), name="one_active_academic_year_workspace"),
+            models.CheckConstraint(
+                condition=Q(ends_on__isnull=True) | Q(starts_on__isnull=True) | Q(ends_on__gte=models.F("starts_on")),
+                name="academic_year_dates_in_order",
+            ),
+        ]
+
+    def __str__(self):
+        return str(self.year)
+
+
+class AcademicTerm(models.Model):
+    class TermName(models.TextChoices):
+        TERM_1 = "TERM_1", "Term 1"
+        TERM_2 = "TERM_2", "Term 2"
+        TERM_3 = "TERM_3", "Term 3"
+
+    academic_year = models.ForeignKey(AcademicYear, on_delete=models.CASCADE, related_name="terms")
+    name = models.CharField(max_length=10, choices=TermName.choices)
+    starts_on = models.DateField(null=True, blank=True)
+    ends_on = models.DateField(null=True, blank=True)
+    is_current = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["academic_year", "name"], name="unique_term_per_academic_year"),
+            models.UniqueConstraint(fields=["academic_year"], condition=Q(is_current=True), name="one_current_term_per_academic_year"),
+            models.CheckConstraint(
+                condition=Q(ends_on__isnull=True) | Q(starts_on__isnull=True) | Q(ends_on__gte=models.F("starts_on")),
+                name="academic_term_dates_in_order",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.starts_on and self.ends_on and self.ends_on < self.starts_on:
+            from django.core.exceptions import ValidationError
+            raise ValidationError({"ends_on": "Term end date must be on or after its start date."})
+        year = self.academic_year
+        if year and self.starts_on and year.starts_on and self.starts_on < year.starts_on:
+            from django.core.exceptions import ValidationError
+            raise ValidationError({"starts_on": "A term cannot start before its academic year."})
+        if year and self.ends_on and year.ends_on and self.ends_on > year.ends_on:
+            from django.core.exceptions import ValidationError
+            raise ValidationError({"ends_on": "A term cannot end after its academic year."})
+
+    def __str__(self):
+        return f"{self.get_name_display()} {self.academic_year.year}"
