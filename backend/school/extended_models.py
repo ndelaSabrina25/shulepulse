@@ -155,6 +155,9 @@ class MessageDelivery(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        ordering = ["-created_at"]
+
 class MarkSubmission(models.Model):
     class Status(models.TextChoices):
         DRAFT = "DRAFT", "Draft"
