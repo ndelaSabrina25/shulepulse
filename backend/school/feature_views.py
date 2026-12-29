@@ -82,7 +82,7 @@ class AnalyticsView(APIView):
             for assignment in TeacherAssignment.objects.filter(membership=membership):
                 allowed |= Q(school_class=assignment.school_class, subject=assignment.subject)
             assessments = assessments.filter(allowed)
-        results = AssessmentResult.objects.filter(assessment__in=assessments).select_related("assessment__subject", "assessment__school_class", "student")
+        results = AssessmentResult.objects.filter(assessment__in=assessments).select_related("assessment__subject", "assessment__school_class", "assessment__grading_scale", "student")
         by_subject = results.values("assessment__subject__name").annotate(entries=Count("id"), average=Avg("score")).order_by("assessment__subject__name")
         by_class = results.values("assessment__school_class__name").annotate(entries=Count("id"), average=Avg("score")).order_by("assessment__school_class__name")
         ranked_assessments = []
@@ -105,6 +105,38 @@ class AnalyticsView(APIView):
         if year: progress = progress.filter(assessment__academic_year=year)
         if term: progress = progress.filter(assessment__term=term)
         progress_summary = list(progress.values("level").annotate(learners=Count("student", distinct=True)).order_by("level"))
+
+        # CBE distribution is calculated from each recorded assessment percentage,
+        # using that assessment's configured eight-level CBE scale.
+        cbe_levels = ["EE1", "EE2", "ME1", "ME2", "AE1", "AE2", "BE1", "BE2"]
+        cbe_distribution = {level: 0 for level in cbe_levels}
+        for result in results:
+            scale = result.assessment.grading_scale
+            if scale.scale_type != "CBE_8" or not result.assessment.maximum_score:
+                continue
+            grade = grade_percentage(
+                result.score, result.assessment.maximum_score, scale
+            ).get("grade")
+            if grade in cbe_distribution:
+                cbe_distribution[grade] += 1
+
+        missing_marks = []
+        for assessment in assessments.select_related("school_class", "subject").order_by(
+            "school_class__name", "subject__name", "assessment_date", "title"
+        ):
+            expected = Student.objects.filter(
+                workspace=workspace, school_class=assessment.school_class, is_active=True
+            ).count()
+            recorded = AssessmentResult.objects.filter(assessment=assessment).count()
+            missing_marks.append({
+                "assessment_id": assessment.id,
+                "class_name": assessment.school_class.name,
+                "learning_area": assessment.subject.name,
+                "assessment": assessment.title,
+                "expected_learners": expected,
+                "marks_recorded": recorded,
+                "missing_marks": max(expected - recorded, 0),
+            })
         return Response({
             "academic_year": year or "all",
             "overall": {"learners": Student.objects.filter(workspace=workspace, is_active=True).count(),
@@ -113,6 +145,8 @@ class AnalyticsView(APIView):
             "by_learning_area": [{"learning_area": x["assessment__subject__name"], "entries": x["entries"], "average_raw_score": round(float(x["average"] or 0),2)} for x in by_subject],
             "by_class": [{"class_name": x["assessment__school_class__name"], "entries": x["entries"], "average_raw_score": round(float(x["average"] or 0),2)} for x in by_class],
             "cbe_progress_levels": progress_summary,
+            "cbe_assessment_distribution": cbe_distribution,
+            "missing_marks": missing_marks,
             "assessment_rankings": ranked_assessments,
         })
 
@@ -548,6 +582,8 @@ class ClassReportView(APIView):
         if year:
             assessments = assessments.filter(academic_year=year)
         if term:
+            if term not in {"TERM_1", "TERM_2", "TERM_3"}:
+                raise ValidationError({"term": "Choose Term 1, Term 2 or Term 3."})
             assessments = assessments.filter(term=term)
 
         subject_names = list(assessments.order_by("subject__name")
