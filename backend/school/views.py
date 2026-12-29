@@ -49,10 +49,8 @@ class SchoolClassViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         membership = get_request_membership(self.request)
-        queryset = SchoolClass.objects.filter(workspace=membership.workspace)
-        if membership.role == "TEACHER":
-            queryset = queryset.filter(teacher_assignments__membership=membership).distinct()
-        return queryset
+        # Teachers may view the complete school class register; writes remain admin-only.
+        return SchoolClass.objects.filter(workspace=membership.workspace)
 
     def _require_admin_for_structure_changes(self):
         membership = get_request_membership(self.request)
@@ -79,25 +77,21 @@ class StudentViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         membership = get_request_membership(self.request)
-        queryset = Student.objects.select_related("school_class").filter(workspace=membership.workspace)
-        if membership.role == "TEACHER":
-            queryset = queryset.filter(school_class__teacher_assignments__membership=membership).distinct()
-        return queryset
+        # All school staff can view the learner register. Only admins can change it.
+        return Student.objects.select_related("school_class").filter(workspace=membership.workspace)
 
-    def _check_class_permission(self, school_class):
+    def _require_admin(self):
         membership = get_request_membership(self.request)
-        if membership.role == "TEACHER" and not TeacherAssignment.objects.filter(
-            membership=membership, school_class=school_class
-        ).exists():
-            raise PermissionDenied("You can only manage learners in your assigned classes.")
+        if membership.role not in {"OWNER", "ADMIN"}:
+            raise PermissionDenied("Only school administrators can add, edit or archive learners.")
     def perform_create(self, serializer):
-        self._check_class_permission(serializer.validated_data["school_class"])
+        self._require_admin()
         serializer.save()
     def perform_update(self, serializer):
-        self._check_class_permission(serializer.validated_data.get("school_class", serializer.instance.school_class))
+        self._require_admin()
         serializer.save()
     def perform_destroy(self, instance):
-        self._check_class_permission(instance.school_class)
+        self._require_admin()
         # Preserve learner details and linked academic history by archiving.
         instance.is_active = False
         instance.save(update_fields=["is_active"])
@@ -113,10 +107,8 @@ class SubjectViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         membership = get_request_membership(self.request)
-        queryset = Subject.objects.filter(workspace=membership.workspace)
-        if membership.role == "TEACHER":
-            queryset = queryset.filter(teacher_assignments__membership=membership).distinct()
-        return queryset
+        # Teachers can see the full subject catalogue, not only their assigned areas.
+        return Subject.objects.filter(workspace=membership.workspace)
 
     def _require_admin_for_structure_changes(self):
         membership = get_request_membership(self.request)
@@ -160,8 +152,10 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
         membership = WorkspaceMembership.objects.filter(
             workspace=workspace, user=request.user, is_active=True
         ).first()
-        if not membership or membership.role not in {"OWNER", "ADMIN"}:
-            raise PermissionDenied("Only school owners and administrators can manage teacher accounts.")
+        if not membership:
+            raise PermissionDenied("You are not an active member of this school workspace.")
+        if request.method != "GET" and membership.role not in {"OWNER", "ADMIN"}:
+            raise PermissionDenied("Only school owners and administrators can create teacher accounts.")
 
         if request.method == "GET":
             teachers = WorkspaceMembership.objects.filter(
