@@ -86,7 +86,7 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
 
  async function downloadClassReport(format:"csv"|"pdf"="csv"){
   if(!reportClass){setError("Choose a class first.");return;}
-  try{const params=new URLSearchParams();if(reportYear)params.set("academic_year",reportYear);if(reportTerm)params.set("term",reportTerm);if(format==="pdf")params.set("format","pdf");const query=params.toString();const res=await fetch(API+"/reports/classes/"+reportClass+"/"+(query?"?"+query:""),{headers:{Authorization:"Basic "+token,"X-Workspace-ID":String(workspaceId||"")}});
+  try{const params=new URLSearchParams();if(reportYear)params.set("academic_year",reportYear);if(reportTerm)params.set("term",reportTerm);if(format==="pdf")params.set("output","pdf");const query=params.toString();const res=await fetch(API+"/reports/classes/"+reportClass+"/"+(query?"?"+query:""),{headers:{Authorization:"Basic "+token,"X-Workspace-ID":String(workspaceId||"")}});
    if(!res.ok)throw new Error("Could not generate class report ("+res.status+").");
    const blob=await res.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="shulepulse-class-report."+format;a.click();URL.revokeObjectURL(url);
   }catch(e){setError(e instanceof Error?e.message:"Class report download failed.");}
