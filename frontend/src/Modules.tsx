@@ -28,10 +28,10 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
   if(!res.ok){let message="Request failed ("+res.status+")";try{const data=await res.json();message=JSON.stringify(data);}catch{}throw new Error(message);}
   return res.json() as Promise<T>;
  }
- async function loadAnalytics(selectedYear=analyticsYear,selectedTerm=analyticsTerm){
+ async function loadAnalytics(selectedYear?:string,selectedTerm=analyticsTerm){
   const years=await api<CalendarYear[]>("/academic-calendar/");
   setCalendar(years);
-  const chosenYear=selectedYear||String(years.find(item=>item.is_active)?.year??"");
+  const chosenYear=selectedYear===undefined?(analyticsYear||String(years.find(item=>item.is_active)?.year??"")):selectedYear;
   if(chosenYear!==analyticsYear)setAnalyticsYear(chosenYear);
   const params=new URLSearchParams();
   if(chosenYear)params.set("academic_year",chosenYear);
