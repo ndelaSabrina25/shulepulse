@@ -71,6 +71,14 @@ class WorkspaceMembership(models.Model):
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="memberships")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="workspace_memberships")
     role = models.CharField(max_length=10, choices=Role.choices, default="TEACHER")
+    class Designation(models.TextChoices):
+        CLASS_TEACHER = "CLASS_TEACHER", "Class Teacher"
+        HEAD_OF_DEPARTMENT = "HEAD_OF_DEPARTMENT", "Head of Department"
+        DEPUTY_HEAD = "DEPUTY_HEAD", "Deputy Head of Institution"
+        HEAD_OF_INSTITUTION = "HEAD_OF_INSTITUTION", "Head of Institution"
+
+    designation = models.CharField(max_length=30, choices=Designation.choices, blank=True)
+    teaching_areas = models.ManyToManyField("Subject", blank=True, related_name="teacher_memberships")
     is_active = models.BooleanField(default=True)
     joined_at = models.DateTimeField(auto_now_add=True)
 
