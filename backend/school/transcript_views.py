@@ -284,3 +284,74 @@ class LearnerTranscriptPDFView(APIView):
             f'attachment; filename="shulepulse-transcript-{student.assessment_number}.pdf"'
         )
         return response
+
+
+class AssessmentLearnerCommentsView(APIView):
+    """Bulk entry of one learner's term comment for the assessment learning area."""
+    permission_classes = [IsAuthenticated]
+
+    def _assessment(self, request, assessment_id):
+        workspace = get_request_workspace(request)
+        try:
+            assessment = Assessment.objects.select_related("school_class", "subject").get(
+                pk=assessment_id, school_class__workspace=workspace
+            )
+        except Assessment.DoesNotExist:
+            raise ValidationError("Assessment not found in this school.")
+        membership = get_request_membership(request)
+        if membership.role not in {"OWNER", "ADMIN", "TEACHER"}:
+            raise PermissionDenied("Your account cannot manage subject comments.")
+        if membership.role == "TEACHER" and not TeacherAssignment.objects.filter(
+            membership=membership, school_class=assessment.school_class,
+            subject=assessment.subject
+        ).exists():
+            raise PermissionDenied("You are not assigned to this class and learning area.")
+        return workspace, assessment, membership
+
+    def get(self, request, assessment_id):
+        workspace, assessment, membership = self._assessment(request, assessment_id)
+        comments = LearnerSubjectComment.objects.filter(
+            workspace=workspace, student__school_class=assessment.school_class,
+            subject=assessment.subject, academic_year=assessment.academic_year,
+            term=assessment.term,
+        ).select_related("student")
+        return Response([{
+            "student": item.student_id,
+            "student_name": f"{item.student.first_name} {item.student.last_name}",
+            "comment": item.comment,
+        } for item in comments])
+
+    def post(self, request, assessment_id):
+        workspace, assessment, membership = self._assessment(request, assessment_id)
+        entries = request.data.get("comments", []) if isinstance(request.data, dict) else request.data
+        if not isinstance(entries, list):
+            raise ValidationError({"comments": "Submit a list of learner comments."})
+        seen = set()
+        saved = []
+        for entry in entries:
+            try:
+                learner = Student.objects.get(
+                    pk=entry.get("student"), workspace=workspace,
+                    school_class=assessment.school_class, is_active=True,
+                )
+            except (Student.DoesNotExist, TypeError, ValueError):
+                raise ValidationError("Every comment must belong to an active learner in this class.")
+            if learner.id in seen:
+                raise ValidationError({"comments": "A learner can appear only once."})
+            seen.add(learner.id)
+            comment = str(entry.get("comment", "")).strip()
+            if len(comment) > 3000:
+                raise ValidationError({"comment": "Keep each teacher comment under 3,000 characters."})
+            item, _ = LearnerSubjectComment.objects.update_or_create(
+                student=learner, subject=assessment.subject,
+                academic_year=assessment.academic_year, term=assessment.term,
+                defaults={
+                    "workspace": workspace, "comment": comment,
+                    "recorded_by": request.user,
+                },
+            )
+            saved.append({
+                "student": learner.id, "student_name": f"{learner.first_name} {learner.last_name}",
+                "comment": item.comment,
+            })
+        return Response(saved)
