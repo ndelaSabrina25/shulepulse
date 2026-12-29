@@ -287,6 +287,29 @@ class AssessmentMarksAPITests(APITestCase):
         self.assertEqual(missing[0]["marks_recorded"], 1)
         self.assertEqual(missing[0]["missing_marks"], 1)
 
+    def test_analytics_normalizes_averages_across_different_maximum_marks(self):
+        from .models import Assessment
+        self.client.post(self.results_url, {
+            "results": [{"student": self.student.id, "score": "18"}]
+        }, format="json")
+        second = Assessment.objects.create(
+            title="Mathematics extended test", school_class=self.school_class,
+            subject=self.subject, grading_scale=self.scale, academic_year=2026,
+            term="TERM_1", assessment_date=date(2026, 3, 23),
+            maximum_score=Decimal("40"),
+        )
+        self.client.post(
+            reverse("assessment-results", args=[second.id]),
+            {"results": [{"student": self.student.id, "score": "20"}]},
+            format="json",
+        )
+        response = self.client.get(reverse("analytics"))
+        self.assertEqual(response.status_code, 200, response.data)
+        area = response.data["by_learning_area"][0]
+        self.assertEqual(area["average_raw_score"], 19.0)
+        self.assertEqual(area["average_percentage"], 70.0)
+        self.assertEqual(response.data["overall"]["average_percentage"], 70.0)
+
     def test_class_report_rejects_invalid_term_filter(self):
         response = self.client.get(
             reverse("class-report", args=[self.school_class.id]) + "?term=TERM_4"
