@@ -68,9 +68,14 @@ class AnalyticsView(APIView):
     def get(self, request):
         workspace = get_request_workspace(request)
         year = request.query_params.get("academic_year")
+        term = request.query_params.get("term")
         assessments = Assessment.objects.filter(school_class__workspace=workspace)
         if year:
             assessments = assessments.filter(academic_year=year)
+        if term:
+            if term not in {"TERM_1", "TERM_2", "TERM_3"}:
+                raise ValidationError({"term": "Choose Term 1, Term 2 or Term 3."})
+            assessments = assessments.filter(term=term)
         membership = get_request_membership(request)
         if membership.role == "TEACHER":
             allowed = Q(pk__in=[])
@@ -98,6 +103,7 @@ class AnalyticsView(APIView):
                 "class": assessment.school_class.name, "learning_area": assessment.subject.name, "rankings": entries})
         progress = LearnerProgress.objects.filter(workspace=workspace)
         if year: progress = progress.filter(assessment__academic_year=year)
+        if term: progress = progress.filter(assessment__term=term)
         progress_summary = list(progress.values("level").annotate(learners=Count("student", distinct=True)).order_by("level"))
         return Response({
             "academic_year": year or "all",
