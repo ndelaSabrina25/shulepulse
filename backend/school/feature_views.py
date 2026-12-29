@@ -699,7 +699,7 @@ class ClassReportView(APIView):
             ]
         )
         filename = f"shulepulse-{school_class.name.replace(' ', '-')}-broadsheet"
-        if request.query_params.get("format", "").lower() == "pdf":
+        if request.query_params.get("output", "").lower() == "pdf":
             buffer = BytesIO()
             document = SimpleDocTemplate(
                 buffer, pagesize=(A4[1] * 1.414, A4[0] * 1.414),
