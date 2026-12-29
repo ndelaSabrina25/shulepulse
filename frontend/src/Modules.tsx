@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 type Row = Record<string, unknown>;
+type CalendarYear = {id:number;year:number;is_active:boolean;terms:{id:number;name:string;label:string;is_current:boolean}[]};
 type Props = { page:string; token:string; classes:{id:number;name:string;academic_year:number}[]; learners:{id:number;first_name:string;last_name:string;assessment_number:string;school_class:number}[]; subjects:{id:number;name:string}[]; workspaceId?:number };
 
 const API=(import.meta.env.VITE_API_BASE_URL||"http://127.0.0.1:8000/api").replace(/\/$/,"");
@@ -19,17 +20,31 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
  const [reportLearner,setReportLearner]=useState(""),[reportClass,setReportClass]=useState("");
  const [guardianInvite,setGuardianInvite]=useState(""),[guardianUsername,setGuardianUsername]=useState(""),[guardianPassword,setGuardianPassword]=useState("");
  const [channel,setChannel]=useState("SMS"),[communicationMessage,setCommunicationMessage]=useState("");
+ const [calendar,setCalendar]=useState<CalendarYear[]>([]),[analyticsYear,setAnalyticsYear]=useState(""),[analyticsTerm,setAnalyticsTerm]=useState("");
 
  async function api<T>(path:string,options:RequestInit={}):Promise<T>{
   const res=await fetch(API+path,{...options,headers:{"Content-Type":"application/json",Authorization:"Basic "+token,"X-Workspace-ID":String(workspaceId||""),...options.headers}});
   if(!res.ok){let message="Request failed ("+res.status+")";try{const data=await res.json();message=JSON.stringify(data);}catch{}throw new Error(message);}
   return res.json() as Promise<T>;
  }
+ async function loadAnalytics(selectedYear=analyticsYear,selectedTerm=analyticsTerm){
+  const years=await api<CalendarYear[]>("/academic-calendar/");
+  setCalendar(years);
+  const chosenYear=selectedYear||String(years.find(item=>item.is_active)?.year??"");
+  if(chosenYear!==analyticsYear)setAnalyticsYear(chosenYear);
+  const params=new URLSearchParams();
+  if(chosenYear)params.set("academic_year",chosenYear);
+  if(selectedTerm)params.set("term",selectedTerm);
+  const data=await api<Row>("/analytics/"+(params.toString()?"?"+params.toString():""));
+  setRows(Object.entries(data).map(([metric,value])=>({metric,value})));
+ }
  async function load(){
   const endpoint=endpoints[page];if(!endpoint)return;
   setLoading(true);setError("");
   try{
-   if(page==="Communication"){
+   if(page==="Analytics"){
+    await loadAnalytics();
+   }else if(page==="Communication"){
     const [announcements,queue]=await Promise.all([api<Row[]>("/announcements/"),api<Row[]>("/communications/queue/")]);
     setRows([...announcements.map(x=>({...x,record_type:"Announcement"})),...queue.map(x=>({...x,record_type:"Message"}))]);
    }else if(page==="Parent Portal"){
@@ -95,7 +110,7 @@ export default function Modules({page,token,classes,learners,subjects,workspaceI
  const renderRows=()=>rows.length?<div className="table-scroll"><table><thead><tr>{Array.from(new Set(rows.flatMap(row=>Object.keys(row)))).map(k=><th key={k}>{label(k)}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={String(row.id??i)}>{Array.from(new Set(rows.flatMap(item=>Object.keys(item)))).map(k=><td key={k}>{typeof row[k]==="object"?JSON.stringify(row[k]):String(row[k]??"—")}</td>)}</tr>)}</tbody></table></div>:<p className="empty">{loading?"Loading…":"No records available yet."}</p>;
  return <div className="assessment-workspace">
   {error&&<div className="error-message api-message">{error}</div>}{notice&&<div className="success-message">{notice}</div>}
-  {page==="Analytics"&&<section className="panel"><div className="panel-heading"><h2>School performance analytics</h2><button className="secondary-button" onClick={()=>void load()}>Refresh</button></div><p className="form-hint">School-wide results grouped by learning area and class. Raw score averages are descriptive and should be compared within the same assessment scale.</p>{renderRows()}</section>}
+  {page==="Analytics"&&<section className="panel"><div className="panel-heading"><h2>School performance analytics</h2><button className="secondary-button" onClick={()=>void load()}>Refresh</button></div><div className="data-form"><label>Academic year<select value={analyticsYear} onChange={e=>{setAnalyticsYear(e.target.value);void loadAnalytics(e.target.value,analyticsTerm).catch(err=>setError(err instanceof Error?err.message:"Could not load analytics."));}}><option value="">All academic years</option>{calendar.map(item=><option key={item.id} value={item.year}>{item.year}{item.is_active?" · Active":""}</option>)}</select></label><label>Term<select value={analyticsTerm} onChange={e=>{setAnalyticsTerm(e.target.value);void loadAnalytics(analyticsYear,e.target.value).catch(err=>setError(err instanceof Error?err.message:"Could not load analytics."));}}><option value="">All three terms</option><option value="TERM_1">Term 1</option><option value="TERM_2">Term 2</option><option value="TERM_3">Term 3</option></select></label></div><p className="form-hint">School-wide results grouped by learning area and class. Select a term to compare performance within that term. Raw score averages are descriptive and should be compared within the same assessment scale.</p>{renderRows()}</section>}
   {page==="Attendance"&&<><section className="panel form-panel"><h2>Record attendance</h2><form className="data-form" onSubmit={submit}><label>Class<select value={schoolClass} onChange={e=>setSchoolClass(e.target.value)} required><option value="">Select class</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Learner<select value={student} onChange={e=>setStudent(e.target.value)} required><option value="">Select learner</option>{learners.filter(l=>!schoolClass||l.school_class===Number(schoolClass)).map(l=><option key={l.id} value={l.id}>{l.first_name} {l.last_name} ({l.assessment_number})</option>)}</select></label><label>Date<input type="date" value={day} onChange={e=>setDay(e.target.value)}/></label><label>Status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="PRESENT">Present</option><option value="ABSENT">Absent</option><option value="LATE">Late</option><option value="EXCUSED">Excused</option></select></label><button className="primary-button">Save attendance</button></form></section><section className="panel"><h2>Attendance records</h2>{renderRows()}</section></>}
   {page==="Guardians"&&<><section className="panel form-panel"><h2>Link a guardian to a learner</h2><form className="data-form" onSubmit={submit}><label>Learner<select value={student} onChange={e=>setStudent(e.target.value)} required><option value="">Select learner</option>{learners.map(l=><option key={l.id} value={l.id}>{l.first_name} {l.last_name} ({l.assessment_number})</option>)}</select></label><label>Guardian name<input value={fullName} onChange={e=>setFullName(e.target.value)} required/></label><label>Phone number<input value={phone} onChange={e=>setPhone(e.target.value)} required/></label><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Relationship<input value={relationship} onChange={e=>setRelationship(e.target.value)} placeholder="Parent / guardian"/></label><button className="primary-button">Save guardian</button></form>{guardianInvite&&<form className="data-form" onSubmit={inviteGuardian}><h3>Create parent portal login</h3><label>Portal username<input value={guardianUsername} onChange={e=>setGuardianUsername(e.target.value)} required/></label><button className="primary-button">Create portal account</button>{guardianPassword&&<p className="success-message">Temporary password: <b>{guardianPassword}</b></p>}</form>}</section><section className="panel"><h2>Guardian register</h2>{renderRows()}</section></>}
   {page==="Finance"&&<><section className="panel form-panel"><h2>Record a fee transaction</h2><p className="form-hint">Record charges, payments or credits. This module records school accounts; online payment collection is not connected yet.</p><form className="data-form" onSubmit={submit}><label>Learner<select value={student} onChange={e=>setStudent(e.target.value)} required><option value="">Select learner</option>{learners.map(l=><option key={l.id} value={l.id}>{l.first_name} {l.last_name} ({l.assessment_number})</option>)}</select></label><label>Transaction<select value={kind} onChange={e=>setKind(e.target.value)}><option value="PAYMENT">Payment</option><option value="CHARGE">Charge</option><option value="CREDIT">Credit</option></select></label><label>Amount (KES)<input type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} required/></label><label>Academic year<input type="number" value={year} onChange={e=>setYear(e.target.value)}/></label><label>Description<input value={description} onChange={e=>setDescription(e.target.value)} required/></label><label>Date<input type="date" value={day} onChange={e=>setDay(e.target.value)}/></label><button className="primary-button">Save transaction</button></form></section><section className="panel"><h2>Learner fee balances</h2>{renderRows()}</section></>}
