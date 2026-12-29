@@ -103,11 +103,25 @@ class BrevoEmailBackend(BaseEmailBackend):
                         sent += 1
                     else:
                         raise RuntimeError(f"Brevo returned HTTP {response.status}.")
-            except (HTTPError, URLError, TimeoutError, OSError, ValueError, RuntimeError) as exc:
-                status_code = getattr(exc, "code", None)
+            except HTTPError as exc:
+                # Brevo returns a safe JSON error description (for example,
+                # invalid API key or insufficient permissions). Log that
+                # response body, but never log request headers or credentials.
+                try:
+                    error_body = exc.read().decode("utf-8", errors="replace")[:1500]
+                except Exception:
+                    error_body = "(Brevo error response body unavailable)"
+                logger.error(
+                    "Brevo transactional email rejected (HTTP status: %s, subject: %s, response: %s)",
+                    exc.code,
+                    message.subject,
+                    error_body,
+                )
+                if not self.fail_silently:
+                    raise
+            except (URLError, TimeoutError, OSError, ValueError, RuntimeError) as exc:
                 logger.exception(
-                    "Brevo transactional email failed (HTTP status: %s, subject: %s)",
-                    status_code,
+                    "Brevo transactional email failed (subject: %s)",
                     message.subject,
                 )
                 if not self.fail_silently:
