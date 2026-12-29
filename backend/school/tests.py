@@ -156,19 +156,28 @@ class AssessmentMarksAPITests(APITestCase):
         self.assertFalse(self.student.is_active)
         self.assertEqual(Student.objects.filter(pk=self.student.pk).count(), 1)
 
-    def test_assigned_class_teacher_can_register_a_learner(self):
+    def test_teacher_can_view_school_registers_but_cannot_change_them(self):
         User = get_user_model()
         teacher = User.objects.create_user(username="class-teacher", password="test-password-123")
         membership = WorkspaceMembership.objects.create(workspace=self.workspace, user=teacher, role="TEACHER")
         TeacherAssignment.objects.create(membership=membership, school_class=self.school_class, subject=self.subject, assigned_by=self.user)
         self.client.force_authenticate(teacher)
+
+        learners = self.client.get(reverse("learner-list"))
+        classes = self.client.get(reverse("class-list"))
+        subjects = self.client.get(reverse("subject-list"))
+        self.assertEqual(learners.status_code, 200, learners.data)
+        self.assertEqual(classes.status_code, 200, classes.data)
+        self.assertEqual(subjects.status_code, 200, subjects.data)
+        self.assertEqual(len(learners.data), 2)
+        self.assertEqual(len(classes.data), 2)
+
         response = self.client.post(reverse("learner-list"), {
             "assessment_number": "SP003", "first_name": "Grace", "last_name": "Achieng",
             "school_class": self.school_class.id, "date_admitted": "2026-02-01", "is_active": True,
         }, format="json")
-        self.assertEqual(response.status_code, 201, response.data)
-        learner = Student.objects.get(assessment_number="SP003", workspace=self.workspace)
-        self.assertEqual(learner.school_class_id, self.school_class.id)
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Student.objects.filter(assessment_number="SP003", workspace=self.workspace).exists())
 
     def test_learner_transcript_download_returns_pdf(self):
         response = self.client.get(reverse("learner-report", args=[self.student.id]))
