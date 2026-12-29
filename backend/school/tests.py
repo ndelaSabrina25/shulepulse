@@ -438,3 +438,52 @@ class AccountEmailAndPasswordResetTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         user.refresh_from_db()
         self.assertTrue(user.check_password("Old!SecurePassword2026"))
+
+
+class AcademicCalendarAPITests(APITestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.owner = User.objects.create_user(username="calendar-owner", password="test-password-123")
+        self.workspace = Workspace.objects.create(
+            name="Calendar School", slug="calendar-school", workspace_type="SCHOOL",
+            sections=["PRIMARY"],
+        )
+        WorkspaceMembership.objects.create(workspace=self.workspace, user=self.owner, role="OWNER")
+        self.client.force_authenticate(self.owner)
+
+    def test_creating_academic_year_creates_exactly_three_terms(self):
+        response = self.client.post(reverse("academic-calendar"), {
+            "year": 2027, "starts_on": "2027-01-04", "ends_on": "2027-11-20",
+            "is_active": True,
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual([term["name"] for term in response.data["terms"]], ["TERM_1", "TERM_2", "TERM_3"])
+        self.assertTrue(response.data["is_active"])
+
+    def test_only_one_academic_year_can_be_active(self):
+        first = self.client.post(reverse("academic-calendar"), {"year": 2026, "is_active": True}, format="json")
+        second = self.client.post(reverse("academic-calendar"), {"year": 2027}, format="json")
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 201)
+        activated = self.client.post(reverse("academic-year-activate", args=[second.data["id"]]), {}, format="json")
+        self.assertEqual(activated.status_code, 200)
+        self.assertFalse(AcademicYear.objects.get(pk=first.data["id"]).is_active)
+        self.assertTrue(AcademicYear.objects.get(pk=second.data["id"]).is_active)
+
+    def test_admin_can_set_one_current_term_and_edit_dates(self):
+        year = self.client.post(reverse("academic-calendar"), {"year": 2027}, format="json")
+        term = year.data["terms"][1]
+        updated = self.client.patch(reverse("academic-term", args=[term["id"]]), {
+            "starts_on": "2027-05-01", "ends_on": "2027-08-10",
+        }, format="json")
+        self.assertEqual(updated.status_code, 200, updated.data)
+        current = self.client.post(reverse("academic-term", args=[term["id"]]), {}, format="json")
+        self.assertEqual(current.status_code, 200, current.data)
+        self.assertTrue(current.data["is_current"])
+
+    def test_teacher_cannot_create_academic_year(self):
+        teacher = get_user_model().objects.create_user(username="calendar-teacher", password="test-password-123")
+        WorkspaceMembership.objects.create(workspace=self.workspace, user=teacher, role="TEACHER")
+        self.client.force_authenticate(teacher)
+        response = self.client.post(reverse("academic-calendar"), {"year": 2027}, format="json")
+        self.assertEqual(response.status_code, 403)
