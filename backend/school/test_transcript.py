@@ -150,3 +150,25 @@ class LearnerTranscriptReportTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 403)
+
+
+class AutomaticSubjectCommentTests(APITestCase):
+    def test_cbe_levels_generate_progress_comments_automatically(self):
+        from .transcript_views import _automatic_subject_comment
+
+        expected_levels = {"EE1", "EE2", "ME1", "ME2", "AE1", "AE2", "BE1", "BE2"}
+        for level in expected_levels:
+            with self.subTest(level=level):
+                self.assertTrue(_automatic_subject_comment(level, "Mathematics"))
+
+    def test_kiswahili_subject_uses_swahili_comment(self):
+        from .transcript_views import _automatic_subject_comment
+
+        comment = _automatic_subject_comment("EE1", "Kiswahili")
+        self.assertIn("Hongera", comment)
+        self.assertIn("umahiri", comment)
+
+    def test_no_mark_does_not_generate_a_performance_comment(self):
+        from .transcript_views import _automatic_subject_comment
+
+        self.assertEqual(_automatic_subject_comment(None, "English"), "")
