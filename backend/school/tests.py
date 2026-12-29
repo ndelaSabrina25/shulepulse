@@ -310,6 +310,21 @@ class AssessmentMarksAPITests(APITestCase):
         self.assertEqual(area["average_percentage"], 70.0)
         self.assertEqual(response.data["overall"]["average_percentage"], 70.0)
 
+    def test_learner_transcript_lists_assessments_without_a_recorded_mark(self):
+        from .models import Assessment
+        Assessment.objects.create(
+            title="Mathematics second assessment", school_class=self.school_class,
+            subject=self.subject, grading_scale=self.scale, academic_year=2026,
+            term="TERM_1", assessment_date=date(2026, 3, 25),
+            maximum_score=Decimal("40"),
+        )
+        response = self.client.get(
+            reverse("learner-report", args=[self.student.id]) + "?academic_year=2026&term=TERM_1"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Mathematics second assessment", response.content)
+        self.assertIn(b"no recorded mark", response.content.lower())
+
     def test_class_report_rejects_invalid_term_filter(self):
         response = self.client.get(
             reverse("class-report", args=[self.school_class.id]) + "?term=TERM_4"
