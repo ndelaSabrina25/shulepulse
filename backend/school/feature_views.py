@@ -383,26 +383,30 @@ class LearnerReportView(APIView):
         ).exists():
             raise PermissionDenied("You can only download reports for learners in your assigned classes.")
 
-        result_queryset = AssessmentResult.objects.filter(student=student)
         year = request.query_params.get("academic_year")
         term = request.query_params.get("term")
+        if term and term not in {"TERM_1", "TERM_2", "TERM_3"}:
+            raise ValidationError({"term": "Choose Term 1, Term 2 or Term 3."})
+        report_assessments = Assessment.objects.filter(school_class=student.school_class)
         if year:
-            result_queryset = result_queryset.filter(assessment__academic_year=year)
+            report_assessments = report_assessments.filter(academic_year=year)
         if term:
-            if term not in {"TERM_1", "TERM_2", "TERM_3"}:
-                raise ValidationError({"term": "Choose Term 1, Term 2 or Term 3."})
-            result_queryset = result_queryset.filter(assessment__term=term)
+            report_assessments = report_assessments.filter(term=term)
         if membership.role == "TEACHER":
             assigned_subject_ids = TeacherAssignment.objects.filter(
                 membership=membership, school_class=student.school_class
             ).values_list("subject_id", flat=True)
-            result_queryset = result_queryset.filter(assessment__subject_id__in=assigned_subject_ids)
-        results = list(
-            result_queryset.select_related("assessment__subject", "assessment__grading_scale")
-            .order_by("assessment__academic_year", "assessment__term",
-                      "assessment__assessment_date", "assessment__subject__name",
-                      "assessment__title")
-        )
+            report_assessments = report_assessments.filter(subject_id__in=assigned_subject_ids)
+        report_assessments = list(report_assessments.select_related(
+            "subject", "grading_scale"
+        ).order_by("academic_year", "term", "assessment_date", "subject__name", "title"))
+        results_by_assessment = {
+            result.assessment_id: result
+            for result in AssessmentResult.objects.filter(
+                student=student, assessment__in=report_assessments
+            ).select_related("assessment__subject", "assessment__grading_scale")
+        }
+        results = list(results_by_assessment.values())
         buffer = BytesIO()
         document = SimpleDocTemplate(
             buffer, pagesize=A4, rightMargin=14*mm, leftMargin=14*mm,
@@ -418,7 +422,7 @@ class LearnerReportView(APIView):
             ["Learner", f"{student.first_name} {student.last_name}",
              "Assessment number", student.assessment_number],
             ["Class", student.school_class.name, "Academic year",
-             str(student.school_class.academic_year)],
+             year or str(student.school_class.academic_year)],
         ]
         info = Table(details, colWidths=[27*mm, 58*mm, 31*mm, 59*mm])
         info.setStyle(TableStyle([
@@ -430,19 +434,24 @@ class LearnerReportView(APIView):
         ]))
         story.extend([info, Spacer(1, 12)])
 
-        if results:
+        if report_assessments:
             summary = {}
-            for result in results:
-                subject = result.assessment.subject.name
-                pct = (result.score / result.assessment.maximum_score * 100
-                       if result.assessment.maximum_score else Decimal("0"))
-                summary.setdefault(subject, []).append(pct)
-            summary_rows = [["Learning area", "Assessments recorded", "Average percentage"]]
+            for assessment in report_assessments:
+                summary.setdefault(assessment.subject.name, {"assessments": 0, "percentages": []})
+                summary[assessment.subject.name]["assessments"] += 1
+                result = results_by_assessment.get(assessment.id)
+                if result and assessment.maximum_score:
+                    summary[assessment.subject.name]["percentages"].append(
+                        result.score / assessment.maximum_score * 100
+                    )
+            summary_rows = [["Learning area", "Assessments", "Marks recorded", "Average percentage"]]
             for subject, values in sorted(summary.items()):
-                summary_rows.append([subject, str(len(values)),
-                                     f"{(sum(values) / len(values)):.2f}%"])
+                percentages = values["percentages"]
+                average = f"{(sum(percentages) / len(percentages)):.2f}%" if percentages else "—"
+                summary_rows.append([subject, str(values["assessments"]),
+                                     str(len(percentages)), average])
             summary_table = Table(summary_rows, repeatRows=1,
-                                  colWidths=[75*mm, 45*mm, 55*mm])
+                                  colWidths=[57*mm, 30*mm, 35*mm, 53*mm])
             summary_table.setStyle(TableStyle([
                 ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#17365d")),
                 ("TEXTCOLOR", (0,0), (-1,0), colors.white),
@@ -457,22 +466,28 @@ class LearnerReportView(APIView):
 
         rows = [["Year", "Term", "Assessment", "Learning area", "Score",
                  "Max", "Percent", "CBE level", "Position"]]
-        for result in results:
-            assessment = result.assessment
-            percentage = (result.score / assessment.maximum_score * 100
-                          if assessment.maximum_score else Decimal("0"))
-            grade = grade_percentage(result.score, assessment.maximum_score,
-                                     assessment.grading_scale)
-            higher = AssessmentResult.objects.filter(
-                assessment=assessment, student__school_class=student.school_class,
-                score__gt=result.score
-            ).count()
+        for assessment in report_assessments:
+            result = results_by_assessment.get(assessment.id)
+            if result:
+                percentage = (result.score / assessment.maximum_score * 100
+                              if assessment.maximum_score else Decimal("0"))
+                grade = grade_percentage(result.score, assessment.maximum_score,
+                                         assessment.grading_scale)
+                higher = AssessmentResult.objects.filter(
+                    assessment=assessment, student__school_class=student.school_class,
+                    score__gt=result.score
+                ).count()
+                score, percent, cbe_level, position = (
+                    str(result.score), f"{percentage:.2f}%",
+                    grade.get("grade") or "—", str(higher + 1)
+                )
+            else:
+                score, percent, cbe_level, position = "—", "—", "—", "—"
             rows.append([
                 str(assessment.academic_year),
                 assessment.term.replace("_", " ").title(),
-                assessment.title, assessment.subject.name, str(result.score),
-                str(assessment.maximum_score), f"{percentage:.2f}%",
-                grade.get("grade") or "—", str(higher + 1),
+                assessment.title, assessment.subject.name, score,
+                str(assessment.maximum_score), percent, cbe_level, position,
             ])
         if not results:
             rows.append(["—", "—", "No marks recorded yet", "—", "—", "—", "—", "—", "—"])
@@ -505,8 +520,9 @@ class LearnerReportView(APIView):
         story.extend([
             Spacer(1, 12),
             Paragraph(
-                "This transcript reflects marks currently saved in ShulePulse. "
-                "Learning areas or assessments without recorded marks are not represented.",
+                "This transcript lists assessments scheduled in the selected reporting period, "
+                "including assessments where this learner has no recorded mark. A dash indicates "
+                "that no mark has been recorded.",
                 styles["Italic"
                 ],
             ),
