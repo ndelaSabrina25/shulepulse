@@ -241,6 +241,31 @@ class AssessmentMarksAPITests(APITestCase):
         }, format="json")
         self.assertEqual(editable.status_code, 200, editable.data)
 
+    def test_teacher_analytics_only_includes_assigned_classes(self):
+        from .models import Assessment
+        Assessment.objects.create(
+            title="West stream Mathematics test", school_class=self.other_class,
+            subject=self.subject, grading_scale=self.scale, academic_year=2026,
+            term="TERM_1", assessment_date=date(2026, 3, 22),
+            maximum_score=Decimal("20"),
+        )
+        User = get_user_model()
+        teacher = User.objects.create_user(
+            username="analytics-teacher", password="test-password-123"
+        )
+        membership = WorkspaceMembership.objects.create(
+            workspace=self.workspace, user=teacher, role="TEACHER"
+        )
+        TeacherAssignment.objects.create(
+            membership=membership, school_class=self.school_class,
+            subject=self.subject, assigned_by=self.user,
+        )
+        self.client.force_authenticate(teacher)
+        response = self.client.get(reverse("analytics"))
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["overall"]["learners"], 1)
+        self.assertEqual(response.data["overall"]["assessments"], 1)
+
     def test_analytics_reports_cbe_distribution_and_missing_marks(self):
         additional = Student.objects.create(
             workspace=self.workspace, assessment_number="SP004",
