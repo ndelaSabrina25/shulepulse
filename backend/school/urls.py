@@ -9,9 +9,10 @@ from .academic_calendar import AcademicCalendarView, AcademicYearActivateView, A
 from .feature_views import (
     DashboardView, AnalyticsView, StrandsView, SubStrandsView, LearnerProgressView,
     AttendanceView, GuardianView, TeacherAssignmentsView, FinanceView,
-    AnnouncementView, ParentPortalView, LearnerReportView, GuardianInviteView,
+    AnnouncementView, ParentPortalView, GuardianInviteView,
     CommunicationQueueView, ClassReportView,
 )
+from .transcript_views import LearnerTranscriptPDFView, LearnerSubjectCommentsView, LearnerReportRemarksView
 
 router = DefaultRouter()
 router.register("classes", SchoolClassViewSet, basename="school-class")
@@ -41,7 +42,9 @@ urlpatterns = [
     path("announcements/", AnnouncementView.as_view(), name="announcements"),
     path("communications/queue/", CommunicationQueueView.as_view(), name="communication-queue"),
     path("parent-portal/", ParentPortalView.as_view(), name="parent-portal"),
-    path("reports/learners/<int:student_id>/", LearnerReportView.as_view(), name="learner-report"),
+    path("reports/learners/<int:student_id>/", LearnerTranscriptPDFView.as_view(), name="learner-report"),
+    path("reports/learners/<int:student_id>/subject-comments/", LearnerSubjectCommentsView.as_view(), name="learner-subject-comments"),
+    path("reports/learners/<int:student_id>/remarks/", LearnerReportRemarksView.as_view(), name="learner-report-remarks"),
     path("reports/classes/<int:class_id>/", ClassReportView.as_view(), name="class-report"),
     path("", include(router.urls)),
 ]
