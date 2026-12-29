@@ -22,6 +22,24 @@ from .tenancy import get_request_membership, get_request_workspace
 
 VALID_TERMS = {"TERM_1", "TERM_2", "TERM_3"}
 
+def _automatic_subject_comment(grade, subject_name):
+    """Generate a supportive subject comment from the CBE achievement level."""
+    if not grade:
+        return ""
+    swahili = "kiswahili" in subject_name.lower() or "swahili" in subject_name.lower()
+    comments = {
+        "EE1": "Hongera sana! Unaonyesha umahiri wa hali ya juu. Endelea hivyo hivyo." if swahili else "Excellent achievement! You demonstrate outstanding mastery. Keep it up.",
+        "EE2": "Hongera! Unaonyesha umahiri mzuri sana. Endelea kujitahidi." if swahili else "Very good achievement! You demonstrate strong understanding. Keep working hard.",
+        "ME1": "Vizuri! Unaelewa dhana nyingi. Jitahidi kufikia kiwango cha juu zaidi." if swahili else "Good progress! You understand most concepts. Keep working towards a higher level.",
+        "ME2": "Vizuri, lakini unahitaji kufanya mazoezi zaidi ili kuimarisha uelewa." if swahili else "You are making progress. More practice will strengthen your understanding.",
+        "AE1": "Unaendelea vizuri. Jitahidi zaidi ili kuimarisha umahiri wako." if swahili else "You are developing your skills. More effort and practice will improve your achievement.",
+        "AE2": "Unahitaji kuongeza juhudi na kufanya mazoezi mara kwa mara." if swahili else "You need to put in more effort and practise regularly to improve.",
+        "BE1": "Unahitaji msaada na mazoezi zaidi. Usikate tamaa." if swahili else "You need additional support and regular practice. Do not give up.",
+        "BE2": "Unahitaji kujitahidi zaidi na kupata mwongozo wa karibu." if swahili else "You need focused support, guidance and consistent practice to make progress.",
+    }
+    return comments.get(grade, "")
+
+
 
 def _learner_and_period(request, student_id):
     workspace = get_request_workspace(request)
@@ -191,18 +209,6 @@ class LearnerTranscriptPDFView(APIView):
                     Decimal(str(result.score)) * Decimal("100") / Decimal(str(assessment.maximum_score))
                 )
 
-        comments = LearnerSubjectComment.objects.filter(
-            workspace=workspace, student=student, academic_year=year
-        )
-        if term:
-            comments = comments.filter(term=term)
-        comment_by_subject = {item.subject_id: item.comment for item in comments}
-        remarks = None
-        if term:
-            remarks = LearnerReportRemarks.objects.filter(
-                workspace=workspace, student=student, academic_year=year, term=term
-            ).first()
-
         buffer = BytesIO()
         document = SimpleDocTemplate(
             buffer, pagesize=landscape(A4), rightMargin=12*mm, leftMargin=12*mm,
@@ -245,7 +251,7 @@ class LearnerTranscriptPDFView(APIView):
                 average_text = f"{average:.2f}%"
             else:
                 grade, average_text = "—", "No mark recorded"
-            comment = comment_by_subject.get(subject_id) or "—"
+            comment = _automatic_subject_comment(grade, area["name"])
             rows.append([
                 Paragraph(area["name"], small), Paragraph(average_text, small),
                 Paragraph(grade, small), Paragraph(comment.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br/>"), small),
@@ -263,15 +269,21 @@ class LearnerTranscriptPDFView(APIView):
             ("TOPPADDING", (0,0), (-1,-1), 7), ("BOTTOMPADDING", (0,0), (-1,-1), 7),
             ("FONTSIZE", (0,0), (-1,-1), 8),
         ]))
-        story.extend([marks, Spacer(1, 8*mm), Paragraph("Class teacher's remarks", heading),
-                      Paragraph((remarks.class_teacher_remarks if remarks else "—").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br/>"), styles["BodyText"]),
-                      Spacer(1, 5*mm), Paragraph("Principal's remarks", heading),
-                      Paragraph((remarks.principal_remarks if remarks else "—").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br/>"), styles["BodyText"]),
-                      Spacer(1, 8*mm)])
+        story.extend([
+            marks, Spacer(1, 8*mm),
+            Paragraph("Class teacher's remarks", heading),
+            Paragraph("<br/><br/><br/>", styles["BodyText"]),
+            Paragraph("Class teacher's signature: __________________________________________", small),
+            Spacer(1, 5*mm),
+            Paragraph("Head of institution's remarks", heading),
+            Paragraph("<br/><br/><br/>", styles["BodyText"]),
+            Paragraph("Head of institution's signature: _____________________________   Official stamp: __________________", small),
+            Spacer(1, 8*mm),
+        ])
         signature = Table([
-            ["Class teacher's signature: __________________________", "Principal's signature: __________________________", "Parent/guardian: __________________________"],
-            [f"Closing date: __________________", f"Opening date: __________________", f"Generated: {timezone.localtime():%d %B %Y}"],
-        ], colWidths=[90*mm, 90*mm, 90*mm])
+            ["Parent/guardian's signature: ______________________________", "Closing date: __________________", "Opening date: __________________"],
+            [f"Report generated: {timezone.localtime():%d %B %Y}", "", ""],
+        ], colWidths=[110*mm, 65*mm, 65*mm])
         signature.setStyle(TableStyle([
             ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
             ("FONTSIZE", (0,0), (-1,-1), 8),
