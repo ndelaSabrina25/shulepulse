@@ -159,7 +159,9 @@ class AutomaticSubjectCommentTests(APITestCase):
         expected_levels = {"EE1", "EE2", "ME1", "ME2", "AE1", "AE2", "BE1", "BE2"}
         for level in expected_levels:
             with self.subTest(level=level):
-                self.assertTrue(_automatic_subject_comment(level, "Mathematics"))\n                self.assertLessEqual(len(_automatic_subject_comment(level, "Mathematics")), 36)
+                comment = _automatic_subject_comment(level, "Mathematics")
+                self.assertTrue(comment)
+                self.assertLessEqual(len(comment), 36)
 
     def test_kiswahili_subject_uses_swahili_comment(self):
         from .transcript_views import _automatic_subject_comment
