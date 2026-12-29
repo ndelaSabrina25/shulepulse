@@ -241,6 +241,33 @@ class AssessmentMarksAPITests(APITestCase):
         }, format="json")
         self.assertEqual(editable.status_code, 200, editable.data)
 
+    def test_analytics_reports_cbe_distribution_and_missing_marks(self):
+        additional = Student.objects.create(
+            workspace=self.workspace, assessment_number="SP004",
+            first_name="Lydia", last_name="Akinyi",
+            school_class=self.school_class, date_admitted=date(2026, 1, 12),
+        )
+        self.client.post(self.results_url, {
+            "results": [{"student": self.student.id, "score": "18"}]
+        }, format="json")
+        response = self.client.get(
+            reverse("analytics") + "?academic_year=2026&term=TERM_1"
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["cbe_assessment_distribution"]["EE1"], 1)
+        self.assertEqual(response.data["cbe_assessment_distribution"]["BE2"], 0)
+        missing = response.data["missing_marks"]
+        self.assertEqual(len(missing), 1)
+        self.assertEqual(missing[0]["expected_learners"], 2)
+        self.assertEqual(missing[0]["marks_recorded"], 1)
+        self.assertEqual(missing[0]["missing_marks"], 1)
+
+    def test_class_report_rejects_invalid_term_filter(self):
+        response = self.client.get(
+            reverse("class-report", args=[self.school_class.id]) + "?term=TERM_4"
+        )
+        self.assertEqual(response.status_code, 400)
+
     def test_class_report_is_a_wide_broadsheet(self):
         self.client.post(self.results_url, {
             "results": [{"student": self.student.id, "score": "18"}]
