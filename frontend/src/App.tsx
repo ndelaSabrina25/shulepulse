@@ -68,7 +68,7 @@ export default function App() {
  const shown=useMemo(()=>learners.filter(l=>(l.first_name+" "+l.last_name+" "+l.assessment_number+" "+l.school_class_name).toLowerCase().includes(query.toLowerCase())),[learners,query]);
  const activeWorkspace=workspaces.find(w=>String(w.id)===selectedWorkspaceId)||workspaces[0];
  const isAdmin=adminAccess|| (!!activeWorkspace&&["OWNER","ADMIN"].includes(activeWorkspace.role||""));
- const nav=isParent?[["Parent Portal",Users] as const]:([["Overview",LayoutDashboard],["Learners",Users],["Classes & streams",GraduationCap],["Subjects",BookOpen],["Assessments & marks",ClipboardList],["Analytics",Activity],["Reports",ClipboardList],["CBE Curriculum",BookOpen],...(isAdmin?[["Academic Calendar",GraduationCap],["Teachers",Users]] as const:[])] as const);
+ const nav=isParent?[["Parent Portal",Users] as const]:([["Overview",LayoutDashboard],["Learners",Users],["Classes & streams",GraduationCap],["Subjects",BookOpen],["Assessments & marks",ClipboardList],["Analytics",Activity],["Reports",ClipboardList],["CBE Curriculum",BookOpen],...(isAdmin?[["Academic Calendar",GraduationCap],["Teachers",Users],["Teacher Assignments",ClipboardList]] as const:[])] as const);
 
  if(!token)return <div className="auth-screen"><form className="auth-card" onSubmit={authMode==="login"?login:authMode==="register"?registerSchool:authMode==="forgot"?requestPasswordReset:confirmPasswordReset}>
  <div className="brand-mark auth-mark"><Activity/></div>
